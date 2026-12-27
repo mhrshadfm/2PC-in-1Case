@@ -91,7 +91,7 @@ If something stops, read the red line, fix it, and run the same file again. Fini
 ## How It Works
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph Main["Main PC (Windows 11)"]
     You["Your Windows"]
     Service["2PCin1Case service<br/>on, off, memory"]
