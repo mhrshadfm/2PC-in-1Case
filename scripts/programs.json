@@ -1,0 +1,55 @@
+{
+  "archive": "https://github.com/mhrshadfm/2PC-in-1Case/releases/download/v0.9.0/2PCin1Case-v0.9.0.zip",
+  "archiveMB": 159,
+  "sandbox": "AppSandbox-0.1.15-win-x64.zip",
+  "openssh": "OpenSSH-Win64-v10.0.0.0.msi",
+  "files": [
+    {
+      "name": "AppSandbox-0.1.15-win-x64.zip",
+      "size": 6122899,
+      "sha256": "5d12d7e3ac14c618d105395308a9a3057502ff52544c915b9ffd2a51c8cca62b"
+    },
+    {
+      "name": "OpenSSH-Win64-v10.0.0.0.msi",
+      "size": 6586368,
+      "sha256": "ddec9c53864280759cf9f74791cefd387100e3946aa849a1c138a4ed1b96b7d9"
+    },
+    {
+      "name": "Sunshine-Windows-AMD64-installer.msi",
+      "size": 33710080,
+      "sha256": "1d7fed8beecd5889dc7ff14cf9f42d6d38f37c3066c13c6c2a5f4e91847e0ccf"
+    },
+    {
+      "name": "ViGEmBus_1.22.0_x64_x86_arm64.exe",
+      "size": 6278576,
+      "sha256": "89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a"
+    },
+    {
+      "name": "MoonlightSetup-6.2.0.exe",
+      "size": 55920336,
+      "sha256": "ee2a1b56ec83010f4f8a275bb71892a7dc7a3bc874dfaebe706b74d5d10831bd"
+    },
+    {
+      "name": "moonlight-x64.pack",
+      "size": 27173680,
+      "sha256": "c1c19e86dd505e09d734ffe9770a4ebc212816f093ab6e32f4c868286b506806"
+    },
+    {
+      "name": "moonlight-x86.pack",
+      "size": 23109252,
+      "sha256": "24fae03ed2c92f6b9eec3adbac675ca99af27deb6a271adee689d0f0f92026eb"
+    }
+  ],
+  "microsoft": [
+    {
+      "name": "Windows6.1-KB2999226-x64.msu",
+      "url": "https://download.microsoft.com/download/1/1/5/11565A9A-EA09-4F0A-A57E-520D5D138140/Windows6.1-KB2999226-x64.msu",
+      "sha256": "43234d2986ca9b0de75d5183977964d161a8395c3396279ddfc9b20698e5bc34"
+    },
+    {
+      "name": "Windows6.1-KB2999226-x86.msu",
+      "url": "https://download.microsoft.com/download/4/F/E/4FE73868-5EDD-4B47-8B33-CE1BB7B2B16A/Windows6.1-KB2999226-x86.msu",
+      "sha256": "909e76c81ef0eb176144b253ddffe7a8fdfacebfaa15e97def003d2262fbf084"
+    }
+  ]
+}
