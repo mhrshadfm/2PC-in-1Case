@@ -37,7 +37,8 @@ function Install-Runtime([Version]$Windows, [string]$Arch) {
     $code = Start-AsAdmin (Join-Path $env:SystemRoot 'System32\wusa.exe') "`"$update`" /quiet /norestart"
     Say "Microsoft update result: $code"
     if (-not (Test-Path $file)) {
-        if ("$code" -eq '3010') { throw 'Restart this PC, then run INSTALL again.' }
+        # Windows 7 gives no exit code of a program that was started as administrator, so an empty one can also mean "restart".
+        if ("$code" -eq '3010' -or "$code" -eq '') { throw 'Restart this PC, then run INSTALL again. If you see this again after that, install the update KB2999226 from Windows Update.' }
         throw "The Microsoft update KB2999226 could not be installed (result $code)."
     }
 }

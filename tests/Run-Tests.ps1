@@ -198,6 +198,16 @@ foreach ($file in $files) {
     Check 'Picture: lighter only on old Windows' ((Test-LightGames 'auto' '6.1.7601') -and -not (Test-LightGames 'auto' '10.0.26200') -and (Test-LightGames 'on' '10.0.26200') -and -not (Test-LightGames 'off' '6.1.7601'))
     $best = Select-ScreenMode @(@(1920, 1080, 50), @(1920, 1080, 60), @(2560, 1440, 60)) @(1920, 1080)
     Check 'Screen: the best size of the monitor' (($best -join 'x') -eq '1920x1080x60')
+    . (Join-Path $second 'install.ps1') -FunctionsOnly
+    $advice = foreach ($result in $null, 3010, 1603) {
+        & {
+            function Test-Path { "$args" -notmatch 'ucrtbase' }
+            function Start-AsAdmin { $result }
+            function Say { }
+            try { Install-Runtime ([Version]'6.1.7601') 'x64' } catch { $_.Exception.Message }
+        }
+    }
+    Check 'Windows 7: restart when the update needs it' ($advice[0] -match '^Restart this PC' -and $advice[1] -match '^Restart this PC' -and $advice[2] -match 'result 1603')
 }
 
 # ---------- The Windows service can be built ----------
