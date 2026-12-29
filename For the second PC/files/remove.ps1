@@ -14,7 +14,10 @@ try {
     $result = Join-Path $env:ProgramData 'MyWindows\usb-setup.txt'
     if (-not (Test-Path $result) -or [IO.File]::ReadAllText($result).Trim() -ne 'REMOVED') { throw "The USB part could not be removed (result $code). Run REMOVE again and choose Yes." }
     if (Test-Path $folder) { Remove-Item -Path $folder -Recurse -Force }
-    Write-Host 'Removed. The lid and sleep settings of this PC are in Control Panel > Power Options.' -ForegroundColor Green
+    Write-Host 'Removed.' -ForegroundColor Green
+    Write-Host 'These settings of this PC stay as INSTALL made them. You can change them in the Control Panel:'
+    Write-Host '  Power Options: closing the lid does nothing, and it does not sleep while plugged in.'
+    Write-Host '  AutoPlay: it is off, so no window opens when you plug in a USB stick.'
 } catch {
     Write-Host "STOPPED: $($_.Exception.Message)" -ForegroundColor Red
     exit 1

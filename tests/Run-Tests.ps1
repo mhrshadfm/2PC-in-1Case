@@ -44,6 +44,9 @@ foreach ($file in Get-ChildItem $second -Filter *.ps1) {
     $found = @(Test-ThisPC $pc)
     Check 'PC: every problem is named' (@($found | Where-Object { $_.Kind -eq 'Stop' }).Count -eq 3 -and @($found | Where-Object { $_.Kind -eq 'Note' }).Count -eq 1)
     Check 'On the chosen drive only files with our own name are made' (@([regex]::Matches((Get-Content "$root\scripts\Setup.ps1" -Raw), 'rive\)?\}?:\\(?!2PCin1Case)[A-Za-z]')).Count -eq 0)
+    $named = @([regex]::Matches((Get-Content "$root\scripts\Setup.ps1" -Raw), 'rive\)?\}?:\\(2PCin1Case[^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -ne '2PCin1Case-setup-temp' })
+    $remove = Get-Content "$root\scripts\Remove.ps1" -Raw
+    Check 'Removing names everything that stays on the chosen drive' ($named.Count -ge 2 -and -not @($named | Where-Object { -not $remove.Contains($_) }).Count)
     Check 'The project is never inside a folder that gets deleted' ((Test-SafeRoot 'C:\2PCin1Case') -and (Test-SafeRoot "$env:ProgramFiles\2PCin1Case") -and -not (Test-SafeRoot $ServiceFolder) -and -not (Test-SafeRoot "$TalkFolder\x"))
     Check 'Passwords are strong enough and different' ((New-Password).Length -eq 11 -and (New-Password) -cne (New-Password) -and (New-Pin) -match '^\d{4}$')
     foreach ($file in $ProgramList.files) { if (Test-Path (Join-Path $ProgramsFolder $file.name)) { Check "Program $($file.name) is unchanged" (Test-Program (Join-Path $ProgramsFolder $file.name) $file.sha256) } }
