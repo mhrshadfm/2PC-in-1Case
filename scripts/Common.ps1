@@ -306,6 +306,8 @@ function Save-SecondPCPackage($Settings, [string]$StreamName, [string]$Ip) {
         'LIGHT_GAMES=auto'                                                 # a lighter picture during games: auto (only before Windows 10), on or off
     )
     $files = Join-Path $SecondPCFolder 'files'
+    # These two are protected before a password is in them.
+    foreach ($file in (Join-Path $files 'settings.txt'), (Join-Path $SecondPCFolder 'My Windows password.txt')) { [IO.File]::WriteAllText($file, ''); Protect-File $file }
     foreach ($name in 'MoonlightSetup-6.2.0.exe', 'moonlight-x64.pack', 'moonlight-x86.pack') { Copy-Item -LiteralPath (Join-Path $ProgramsFolder $name) -Destination $files -Force }
     foreach ($update in Get-ChildItem -Path (Join-Path $ProgramsFolder 'Windows6.1-KB2999226-*.msu') -ErrorAction SilentlyContinue) { Copy-Item -LiteralPath $update.FullName -Destination $files -Force }
     [IO.File]::WriteAllLines((Join-Path $files 'settings.txt'), [string[]]$lines)

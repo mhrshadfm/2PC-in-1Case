@@ -67,6 +67,28 @@ foreach ($file in Get-ChildItem $second -Filter *.ps1) {
     Check 'This PC does not turn off without permission' (-not $MayTurnOff)
 }
 
+# ---------- The folder for the second PC ----------
+& {
+    . (Join-Path $scripts 'Common.ps1')
+    $place = Join-Path $env:TEMP "2pcin1case-test-$PID-folder"
+    $ProgramsFolder = Join-Path $place 'programs'; $SecondPCFolder = Join-Path $place 'For the second PC'
+    function Get-NetIPConfiguration { }
+    function Get-LanAdapter { 'LAN' }
+    function Get-NetAdapter { [pscustomobject]@{ MacAddress = '0A-1B-2C-3D-4E-5F' } }
+    function Get-Volume { }
+    foreach ($name in 'Write-Good', 'Write-Note', 'Write-Warn') { Set-Item "function:$name" { } }
+    New-Item -ItemType Directory -Path $ProgramsFolder, (Join-Path $SecondPCFolder 'files') | Out-Null
+    try {
+        foreach ($name in 'MoonlightSetup-6.2.0.exe', 'moonlight-x64.pack', 'moonlight-x86.pack') { [IO.File]::WriteAllText((Join-Path $ProgramsFolder $name), 'x') }
+        $settings = [pscustomobject]@{ VmPin = '1234'; UsbPassword = 'usb'; WindowsUser = 'second'; WindowsPassword = 'secret' }
+        foreach ($round in 1, 2) { Save-SecondPCPackage $settings 'Second-PC' '10.0.0.5' }   # also when it is made again
+        $made = (Join-Path $SecondPCFolder 'files\settings.txt'), (Join-Path $SecondPCFolder 'My Windows password.txt')
+        Check 'Folder for the second PC: complete' ([IO.File]::ReadAllText($made[0]) -match 'USB_PASSWORD=usb' -and [IO.File]::ReadAllText($made[1]) -match 'secret')
+        $others = @($made | ForEach-Object { (Get-Acl -LiteralPath $_).Access } | Where-Object { 'S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -notcontains $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value })
+        Check 'Folder for the second PC: other accounts cannot read the passwords' (-not $others.Count -and -not @($made | Where-Object { -not (Get-Acl -LiteralPath $_).AreAccessRulesProtected }).Count)
+    } finally { Remove-Item -LiteralPath $place -Recurse -Force }
+}
+
 # ---------- Messages between the second PC and the second Windows ----------
 & {
     . (Join-Path $scripts 'Show-Usb.ps1') -FunctionsOnly
