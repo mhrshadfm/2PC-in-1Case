@@ -155,6 +155,10 @@ powershell -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
 
 It installs and changes nothing. It checks the decisions of the scripts (sizes, memory, signals, signed messages), that no script contains a command that can change a disk, that the second PC's scripts fit Windows 7, and that the bundled programs are unchanged.
 
+## Contributing
+
+Found a bug or have an idea? [CONTRIBUTING.md](CONTRIBUTING.md) explains how to report it, run the project from source and send a change.
+
 ## Author & License
 
 - **Creator & Owner:** [@mhrshadfm](https://www.instagram.com/mhrshadfm/)
