@@ -37,6 +37,16 @@ foreach ($file in Get-ChildItem $second -Filter *.ps1) {
     $volumes = [pscustomobject]@{ Letter = 'C'; FileSystem = 'NTFS'; FreeGB = 300; Bus = 'NVMe' }, [pscustomobject]@{ Letter = 'E'; FileSystem = 'NTFS'; FreeGB = 900; Bus = 'USB' },
                [pscustomobject]@{ Letter = 'F'; FileSystem = 'exFAT'; FreeGB = 900; Bus = 'SATA' }, [pscustomobject]@{ Letter = 'G'; FileSystem = 'NTFS'; FreeGB = 50; Bus = 'SATA' }, [pscustomobject]@{ Letter = 'D'; FileSystem = 'NTFS'; FreeGB = 700; Bus = 'SATA' }
     Check 'Places: only fitting drives, the emptiest first' (((Select-Places $volumes) | ForEach-Object { $_.Letter }) -join '' -eq 'DC')
+    $chosen = [pscustomobject]@{ Drive = ''; DiskGB = 0 }
+    & {
+        $answers = New-Object Collections.Queue (, @('c', '100'))
+        function Get-Volumes { $volumes[0] }
+        function Read-Host { $answers.Dequeue() }
+        function Write-Host { }
+        function Save-Settings { }
+        try { Read-Place $chosen } catch { }
+    }
+    Check 'Places: a PC with only one fitting drive' ($chosen.Drive -eq 'C' -and $chosen.DiskGB -eq 100)
     Check 'Size: half on the Windows drive' ((Get-DefaultSize 300 $true) -eq 150 -and (Get-DefaultSize 700 $false) -eq 630)
     $pc = [pscustomobject]@{ Build = 26200; Is64 = $true; MemoryGB = 31.8; Threads = 16; Virtualization = $true; Cards = @('NVIDIA GeForce RTX 3080') }
     Check 'PC: a good one' (-not @(Test-ThisPC $pc).Count)

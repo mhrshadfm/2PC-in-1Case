@@ -48,7 +48,7 @@ function Get-Volumes {
 function Get-DefaultSize([int]$FreeGB, [bool]$IsSystemDrive) { [int][math]::Floor($FreeGB * $(if ($IsSystemDrive) { 0.5 } else { 0.9 })) }
 
 function Read-Place($Settings) {
-    $places = Select-Places @(Get-Volumes)
+    $places = @(Select-Places @(Get-Volumes))   # one drive alone would not be a list, and then it has no Count
     if (-not $places.Count) { throw 'No drive inside this PC has 100 GB of free space. Make space, or add an SSD and prepare it in Windows ("Create and format hard disk partitions", NTFS). Then run this again.' }
     Write-Host '   Where should the second Windows live? It becomes one big file there. Your own files are not touched.'
     foreach ($place in $places) { Write-Host ("     {0}:  {1,5} GB free   {2}" -f $place.Letter, $place.FreeGB, $place.Label) }
