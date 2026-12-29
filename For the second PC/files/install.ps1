@@ -74,6 +74,16 @@ function Stop-OldPlay([string]$Folder) {
     $old.Count
 }
 
+# LIGHT_GAMES may have been changed on this PC (see README), so that line stays. Everything else comes from the USB stick.
+function Copy-Settings([string]$From, [string]$To) {
+    $choice = '^\s*LIGHT_GAMES\s*='
+    $lines = @([IO.File]::ReadAllLines($From))
+    $kept = @()
+    if ([IO.File]::Exists($To)) { $kept = @([IO.File]::ReadAllLines($To) | Where-Object { $_ -match $choice }) }
+    if ($kept.Count) { $lines = @($lines | Where-Object { $_ -notmatch $choice }) + $kept }
+    [IO.File]::WriteAllLines($To, [string[]]$lines)
+}
+
 function New-Shortcut([string]$Path) {
     $shell = New-Object -ComObject WScript.Shell
     $link = $shell.CreateShortcut($Path)
@@ -123,7 +133,7 @@ try {
 
     Copy-Item -LiteralPath (Join-Path $here 'play.ps1') $home2 -Force
     Copy-Item -LiteralPath (Join-Path $here 'frame.ps1') $home2 -Force
-    Copy-Item -LiteralPath (Join-Path $here 'settings.txt') $home2 -Force
+    Copy-Settings (Join-Path $here 'settings.txt') (Join-Path $home2 'settings.txt')
     $desktop = [Environment]::GetFolderPath('Desktop')
     New-Shortcut (Join-Path $desktop 'My Windows.lnk')
     New-Shortcut (Join-Path ([Environment]::GetFolderPath('Startup')) 'My Windows.lnk')
