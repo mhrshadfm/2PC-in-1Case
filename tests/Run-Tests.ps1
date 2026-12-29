@@ -46,6 +46,28 @@ foreach ($file in Get-ChildItem $second -Filter *.ps1) {
     Check 'On the chosen drive only files with our own name are made' (@([regex]::Matches((Get-Content "$root\scripts\Setup.ps1" -Raw), 'rive\)?\}?:\\(?!2PCin1Case)[A-Za-z]')).Count -eq 0)
     Check 'The project is never inside a folder that gets deleted' ((Test-SafeRoot 'C:\2PCin1Case') -and (Test-SafeRoot "$env:ProgramFiles\2PCin1Case") -and -not (Test-SafeRoot $ServiceFolder) -and -not (Test-SafeRoot "$TalkFolder\x"))
     Check 'Passwords are strong enough and different' ((New-Password).Length -eq 11 -and (New-Password) -cne (New-Password) -and (New-Pin) -match '^\d{4}$')
+    & {
+        $place = Join-Path $env:TEMP "2pcin1case-test-$PID-programs"
+        $ProgramsFolder = Join-Path $place 'programs'; $DataFolder = Join-Path $place 'data'; $SandboxFolder = Join-Path $place 'data\app'
+        $ProgramList = [pscustomobject]@{ files = @(); microsoft = @(); sandbox = 'sandbox.zip'; openssh = 'openssh.zip' }
+        $app = Join-Path $SandboxFolder 'AppSandbox'
+        New-Item -ItemType Directory -Path $ProgramsFolder, "$place\zip\tools" | Out-Null
+        try {
+            foreach ($name in 'zip\AppSandbox.exe', 'zip\library.dll', 'zip\tools\agent.exe', 'programs\openssh.zip') { [IO.File]::WriteAllText((Join-Path $place $name), $name) }
+            Compress-Archive -Path "$place\zip\*" -DestinationPath (Join-Path $ProgramsFolder 'sandbox.zip')
+            & {
+                function Expand-Archive([string]$LiteralPath, [string]$DestinationPath, [switch]$Force) {
+                    New-Item -ItemType Directory -Force -Path $DestinationPath | Out-Null
+                    [IO.File]::WriteAllText((Join-Path $DestinationPath 'AppSandbox.exe'), 'half')
+                    throw 'The PC went off.'
+                }
+                try { Install-Programs } catch { }
+            }
+            Install-Programs
+            $there = @(Get-ChildItem -LiteralPath $app -Recurse -File | ForEach-Object { $_.FullName.Substring($app.Length + 1) } | Sort-Object)
+            Check 'Programs: complete after an interruption' (($there -join ' ') -eq 'AppSandbox.exe library.dll openssh.zip tools\agent.exe' -and [IO.File]::ReadAllText((Join-Path $app 'AppSandbox.exe')) -eq 'zip\AppSandbox.exe')
+        } finally { Remove-Item -LiteralPath $place -Recurse -Force }
+    }
     foreach ($file in $ProgramList.files) { if (Test-Path (Join-Path $ProgramsFolder $file.name)) { Check "Program $($file.name) is unchanged" (Test-Program (Join-Path $ProgramsFolder $file.name) $file.sha256) } }
 }
 
