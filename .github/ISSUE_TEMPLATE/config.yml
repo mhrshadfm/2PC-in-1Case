@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/mhrshadfm/2PC-in-1Case/discussions
+    about: Ask about 2PCin1Case or suggest something new
