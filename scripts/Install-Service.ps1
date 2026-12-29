@@ -39,6 +39,12 @@ function Close-Sandbox {
     Start-Sleep -Seconds 2
 }
 
+# Before the service is removed. If the second Windows does not turn off, the service goes on like before, so this can be run again.
+function Stop-Everything {
+    Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
+    try { Close-Sandbox } catch { Start-Service -Name $ServiceName -ErrorAction SilentlyContinue; throw }
+}
+
 # Removes the service and everything that belongs to it. Safe to run when only a part exists.
 function Remove-Everything {
     if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
@@ -86,8 +92,10 @@ try {
     if (-not $NoTask) { try { Start-Transcript -LiteralPath (Join-Path $DataFolder 'logs\install-service.txt') -Force | Out-Null } catch { } }   # a copy of everything shown in this window
     if ($Uninstall) {
         Write-Step 'Going back to the older way'
-        if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) { Write-Good 'It was not installed.'; exit 0 }
+        # The folder without the service is left over from a removal that did not finish.
+        if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) -and -not (Test-Path -LiteralPath $infoFile)) { Write-Good 'It was not installed.'; exit 0 }
         Write-Note 'The second Windows turns off and on again. Your internet stops for some seconds.'
+        Stop-Everything
         Remove-Everything
         if ($NoTask) { Write-Good 'The service was removed.'; exit 0 }
         & $startFile -Install | ForEach-Object { Write-Note $_ }
