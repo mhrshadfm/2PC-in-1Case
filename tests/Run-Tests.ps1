@@ -70,6 +70,7 @@ foreach ($file in $files) {
     }
     Check 'Places: a PC with only one fitting drive' ($chosen.Drive -eq 'C' -and $chosen.DiskGB -eq 100)
     Check 'Size: half on the Windows drive' ((Get-DefaultSize 300 $true) -eq 150 -and (Get-DefaultSize 700 $false) -eq 630)
+    Check 'Size: the suggested one is always accepted' (-not @(100..140 | Where-Object { (Get-DefaultSize $_ $true) -lt 64 -or (Get-DefaultSize $_ $true) -gt $_ - 30 }).Count)
     $pc = [pscustomobject]@{ Build = 26200; Is64 = $true; MemoryGB = 31.8; Threads = 16; Virtualization = $true; Cards = @('NVIDIA GeForce RTX 3080') }
     Check 'PC: a good one' (-not @(Test-ThisPC $pc).Count)
     $pc.MemoryGB = 7.9; $pc.Build = 19045; $pc.Virtualization = $false; $pc.Cards = @('AMD Radeon RX 6800')
