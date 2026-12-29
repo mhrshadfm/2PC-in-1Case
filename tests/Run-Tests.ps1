@@ -178,6 +178,14 @@ foreach ($file in $files) {
     $answer = New-UsbAnswer 'secret' $ask "game|$GamePicture"
     Check 'Answer: accepted' ((Read-Answer $answer 'secret' $ask) -eq "game|$GamePicture")
     Check 'Answer: an old one is refused' (-not (Read-Answer $answer 'secret' ('0' * 32)))
+    & {
+        $found = $true
+        function Test-SecondPCName { $found }
+        $first = Get-SecondPCPath 'OLD-PC' '10.0.0.7'
+        $found = $false
+        Check 'Drives: the same path when the name is not found for a moment' ($first -eq '\\OLD-PC' -and (Get-SecondPCPath 'OLD-PC' '10.0.0.7') -eq $first)
+        Check 'Drives: the address when the name does not lead there' ((Get-SecondPCPath 'OLD-PC' '10.0.0.8') -eq '\\10.0.0.8')
+    }
     Check 'Answer: only fixed words' (-not (Read-Answer (New-UsbAnswer 'secret' $ask 'game|1600x900x60|20000; calc') 'secret' $ask))
 }
 
