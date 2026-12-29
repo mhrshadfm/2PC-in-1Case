@@ -53,8 +53,14 @@ function Install-Programs {
     # App Sandbox runs from its own folder. It normally downloads OpenSSH by itself; with the file next to it, it does not need to.
     $app = Join-Path $SandboxFolder 'AppSandbox'
     if (-not (Test-Path -LiteralPath (Join-Path $app 'AppSandbox.exe'))) {
+        # Unpacked in a folder of its own. AppSandbox.exe comes last, so when it is there, everything is there.
+        $new = "$app-new"
+        if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force }
+        Expand-Archive -LiteralPath (Join-Path $ProgramsFolder $ProgramList.sandbox) -DestinationPath $new -Force
         New-Item -ItemType Directory -Force -Path $app | Out-Null
-        Expand-Archive -LiteralPath (Join-Path $ProgramsFolder $ProgramList.sandbox) -DestinationPath $app -Force
+        Get-ChildItem -LiteralPath $new -Force | Where-Object { $_.Name -ne 'AppSandbox.exe' } | Copy-Item -Destination $app -Recurse -Force
+        Move-Item -LiteralPath (Join-Path $new 'AppSandbox.exe') -Destination $app
+        Remove-Item -LiteralPath $new -Recurse -Force
     }
     if (-not (Test-Path -LiteralPath (Join-Path $app $ProgramList.openssh))) { Copy-Item -LiteralPath (Join-Path $ProgramsFolder $ProgramList.openssh) -Destination $app }
     Get-ChildItem -LiteralPath $app -Recurse -File | Unblock-File   # Windows marks files from a downloaded ZIP and would ask for each program
