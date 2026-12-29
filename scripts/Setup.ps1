@@ -66,11 +66,17 @@ function Read-Place($Settings) {
 }
 
 # ---------- Windows ISO ----------
+# The usual folder, and the real one when it was moved to another drive.
+function Get-DownloadFolders {
+    $folders = @(Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads')
+    try { $folders += (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path } catch { }
+    $folders | Where-Object { $_ } | Select-Object -Unique
+}
+
 function Find-WindowsIso {
-    $downloads = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads'
     New-Item -ItemType Directory -Force -Path $IsoFolder | Out-Null
     $found = @(Get-ChildItem -LiteralPath $IsoFolder -Filter *.iso -File -ErrorAction SilentlyContinue) +
-             @(Get-ChildItem -LiteralPath $downloads -Filter 'Win11*.iso' -File -ErrorAction SilentlyContinue)
+             @(Get-ChildItem -LiteralPath @(Get-DownloadFolders) -Filter 'Win11*.iso' -File -ErrorAction SilentlyContinue)
     $found | Where-Object { $_.Length -gt 3GB } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }
 
