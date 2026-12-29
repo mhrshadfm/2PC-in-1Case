@@ -1,0 +1,61 @@
+name: Bug report
+description: Something in 2PCin1Case doesn't work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Thank you for reporting a problem. Please check first that you use the [latest version](https://github.com/mhrshadfm/2PC-in-1Case/releases/latest).\n\n**Please don't post anything from `data\\` or from the folder `For the second PC`. They contain passwords and the pairing code.**"
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened?"
+      description: "And what did you expect instead?"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "How can I make it happen again?"
+      description: "Step by step, starting from opening it"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "2PCin1Case version"
+      placeholder: "For example 0.9.0"
+    validations:
+      required: true
+  - type: input
+    id: main
+    attributes:
+      label: "Main PC"
+      placeholder: "Processor, memory, graphics card, Windows version"
+    validations:
+      required: true
+  - type: input
+    id: second
+    attributes:
+      label: "Second PC"
+      placeholder: "Model and Windows version"
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: "Where did it stop?"
+      options:
+        - "Setup on the main PC"
+        - "INSTALL on the second PC"
+        - "Always ready ON"
+        - "While using it"
+        - "Removing it"
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: "Screenshots or anything else"
+      description: "You can drag pictures into this box"
+    validations:
+      required: false
