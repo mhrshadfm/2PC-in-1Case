@@ -24,7 +24,10 @@ if ($Off) {
 }
 
 if ($Uninstall) {
-    if ($service) { & (Join-Path $auto 'Install-Service.ps1') -Uninstall -NoTask }
+    if ($service -or (Test-Path -LiteralPath $ServiceFolder)) {   # the folder alone: a removal that did not finish
+        & (Join-Path $auto 'Install-Service.ps1') -Uninstall -NoTask
+        if ($LASTEXITCODE -ne 0) { throw 'The service could not be removed. Read the red line above, then run this again.' }
+    }
     Stop-Keeper
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
     "Removed: $VMName does not start by itself any more."

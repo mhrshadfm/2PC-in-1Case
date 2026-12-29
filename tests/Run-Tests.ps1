@@ -49,6 +49,22 @@ foreach ($file in Get-ChildItem $second -Filter *.ps1) {
     foreach ($file in $ProgramList.files) { if (Test-Path (Join-Path $ProgramsFolder $file.name)) { Check "Program $($file.name) is unchanged" (Test-Program (Join-Path $ProgramsFolder $file.name) $file.sha256) } }
 }
 
+# ---------- Taking the service away ----------
+& {
+    . (Join-Path $scripts 'Install-Service.ps1') -FunctionsOnly
+    $steps = New-Object Collections.ArrayList
+    $problem = & {
+        # Nothing real is touched: these only leave their names here.
+        function Stop-Service { [void]$steps.Add('stop') }
+        function Start-Service { [void]$steps.Add('start') }
+        function Close-Sandbox { throw 'The second Windows did not turn off.' }
+        try { Stop-Everything } catch { $_.Exception.Message }
+    }
+    Check 'Service: it goes on when the second Windows does not turn off' ("$problem" -match 'did not turn off' -and ($steps -join ' ') -eq 'stop start')
+    $text = Get-Content -LiteralPath (Join-Path $scripts 'Install-Service.ps1') -Raw
+    Check 'Service: everything is off before anything is deleted' ($text -match '(?s)Going back to the older way.*?Stop-Everything\s+Remove-Everything')
+}
+
 # ---------- Sharing the memory, and turning on ----------
 & {
     . (Join-Path $scripts 'Keep-SecondWindows.ps1') -FunctionsOnly
