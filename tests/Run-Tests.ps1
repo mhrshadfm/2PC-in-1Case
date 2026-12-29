@@ -189,6 +189,20 @@ foreach ($file in $files) {
     Check 'Answer: only fixed words' (-not (Read-Answer (New-UsbAnswer 'secret' $ask 'game|1600x900x60|20000; calc') 'secret' $ask))
 }
 
+# ---------- INSTALL on the second PC ----------
+& {
+    . (Join-Path $second 'install.ps1') -FunctionsOnly
+    $stick = Join-Path $env:TEMP "2pcin1case-test-$PID-stick.txt"; $saved = Join-Path $env:TEMP "2pcin1case-test-$PID-saved.txt"
+    try {
+        [IO.File]::WriteAllLines($stick, [string[]]@('VM_IP=10.0.0.5', 'LIGHT_GAMES=auto'))
+        Copy-Settings $stick $saved
+        Check 'INSTALL: the first time everything comes from the stick' (([IO.File]::ReadAllLines($saved) -join ' ') -eq 'VM_IP=10.0.0.5 LIGHT_GAMES=auto')
+        [IO.File]::WriteAllLines($saved, [string[]]@('VM_IP=10.0.0.4', 'LIGHT_GAMES = off'))
+        Copy-Settings $stick $saved
+        Check 'INSTALL: the choice for games on this PC stays' (([IO.File]::ReadAllLines($saved) -join ' ') -eq 'VM_IP=10.0.0.5 LIGHT_GAMES = off')
+    } finally { [IO.File]::Delete($stick); [IO.File]::Delete($saved) }
+}
+
 # ---------- The picture on the second PC ----------
 & {
     . (Join-Path $second 'play.ps1') -FunctionsOnly
