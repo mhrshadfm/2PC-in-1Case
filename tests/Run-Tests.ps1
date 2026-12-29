@@ -34,6 +34,19 @@ foreach ($file in Get-ChildItem $second -Filter *.ps1) {
     $cards = [pscustomobject]@{ id = 1; name = 'Intel(R) UHD Graphics 770' }, [pscustomobject]@{ id = 2; name = 'NVIDIA GeForce RTX 3080' }
     Check 'Card: NVIDIA before Intel' ((Select-Card $cards).id -eq 2)
     Check 'Card: none named' ($null -eq (Select-Card @()))
+    Check 'ISO: the real Downloads folder is searched' ((Get-DownloadFolders) -contains (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path)
+    & {
+        # Two folders, and a file that only claims to be large (it takes no space).
+        $IsoFolder = Join-Path $env:TEMP "2pcin1case-test-$PID-iso"; $moved = Join-Path $env:TEMP "2pcin1case-test-$PID-moved"
+        function Get-DownloadFolders { (Join-Path $moved 'missing'), $moved }
+        New-Item -ItemType Directory -Path $moved | Out-Null
+        try {
+            $file = [IO.File]::Create((Join-Path $moved 'Win11_26H2_English_x64.iso'))
+            & fsutil.exe sparse setflag $file.Name | Out-Null
+            $file.SetLength(4GB); $file.Close()
+            Check 'ISO: found in a moved Downloads folder' ((Find-WindowsIso).Name -eq 'Win11_26H2_English_x64.iso')
+        } finally { foreach ($folder in $IsoFolder, $moved) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue } }
+    }
     $volumes = [pscustomobject]@{ Letter = 'C'; FileSystem = 'NTFS'; FreeGB = 300; Bus = 'NVMe' }, [pscustomobject]@{ Letter = 'E'; FileSystem = 'NTFS'; FreeGB = 900; Bus = 'USB' },
                [pscustomobject]@{ Letter = 'F'; FileSystem = 'exFAT'; FreeGB = 900; Bus = 'SATA' }, [pscustomobject]@{ Letter = 'G'; FileSystem = 'NTFS'; FreeGB = 50; Bus = 'SATA' }, [pscustomobject]@{ Letter = 'D'; FileSystem = 'NTFS'; FreeGB = 700; Bus = 'SATA' }
     Check 'Places: only fitting drives, the emptiest first' (((Select-Places $volumes) | ForEach-Object { $_.Letter }) -join '' -eq 'DC')
