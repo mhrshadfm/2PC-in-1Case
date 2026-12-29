@@ -38,6 +38,7 @@ foreach ($file in Get-ChildItem $second -Filter *.ps1) {
                [pscustomobject]@{ Letter = 'F'; FileSystem = 'exFAT'; FreeGB = 900; Bus = 'SATA' }, [pscustomobject]@{ Letter = 'G'; FileSystem = 'NTFS'; FreeGB = 50; Bus = 'SATA' }, [pscustomobject]@{ Letter = 'D'; FileSystem = 'NTFS'; FreeGB = 700; Bus = 'SATA' }
     Check 'Places: only fitting drives, the emptiest first' (((Select-Places $volumes) | ForEach-Object { $_.Letter }) -join '' -eq 'DC')
     Check 'Size: half on the Windows drive' ((Get-DefaultSize 300 $true) -eq 150 -and (Get-DefaultSize 700 $false) -eq 630)
+    Check 'Size: the suggested one is always accepted' (-not @(100..140 | Where-Object { (Get-DefaultSize $_ $true) -lt 64 -or (Get-DefaultSize $_ $true) -gt $_ - 30 }).Count)
     $pc = [pscustomobject]@{ Build = 26200; Is64 = $true; MemoryGB = 31.8; Threads = 16; Virtualization = $true; Cards = @('NVIDIA GeForce RTX 3080') }
     Check 'PC: a good one' (-not @(Test-ThisPC $pc).Count)
     $pc.MemoryGB = 7.9; $pc.Build = 19045; $pc.Virtualization = $false; $pc.Cards = @('AMD Radeon RX 6800')

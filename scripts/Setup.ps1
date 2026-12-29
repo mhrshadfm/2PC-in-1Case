@@ -44,8 +44,8 @@ function Get-Volumes {
     }
 }
 
-# How large the file of the second Windows may become. On the drive of your own Windows it takes at most half of the free space.
-function Get-DefaultSize([int]$FreeGB, [bool]$IsSystemDrive) { [int][math]::Floor($FreeGB * $(if ($IsSystemDrive) { 0.5 } else { 0.9 })) }
+# How large the file of the second Windows may become. On the drive of your own Windows it takes half of the free space, but at least the 64 GB that it needs.
+function Get-DefaultSize([int]$FreeGB, [bool]$IsSystemDrive) { [int][math]::Max(64, [math]::Floor($FreeGB * $(if ($IsSystemDrive) { 0.5 } else { 0.9 }))) }
 
 function Read-Place($Settings) {
     $places = Select-Places @(Get-Volumes)
