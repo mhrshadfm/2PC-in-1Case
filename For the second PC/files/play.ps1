@@ -322,7 +322,7 @@ function Select-ScreenMode($Modes, $Size) {
 function Remove-BlackFrame([switch]$ReportOnly) {
     if (-not @(Get-WmiObject Win32_VideoController | Where-Object { $_.Name -match 'Radeon|\bATI\b|\bAMD\b' }).Count) { return }
     $tool = Join-Path $here 'frame.ps1'
-    if (-not (Test-Path $tool)) { return }
+    if (-not (Test-Path -LiteralPath $tool)) { return }
     $file = Join-Path (Split-Path -Parent $ScreenFile) 'frame.txt'
     [IO.File]::Delete($file)
     $arguments = '-NoProfile -ExecutionPolicy Bypass -File "{0}" "{1}"' -f $tool, $file

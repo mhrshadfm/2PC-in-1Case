@@ -71,7 +71,7 @@ try {
 
     # The program and its password, in a folder that only administrators can change.
     if (-not (Test-Path $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
-    Copy-Item (Join-Path $here 'usb.ps1') $folder -Force
+    Copy-Item -LiteralPath (Join-Path $here 'usb.ps1') $folder -Force
     $secret = Join-Path $folder 'usb.txt'
     [IO.File]::WriteAllText($secret, '')
     $answer = Invoke-Tool 'icacls.exe' @($secret, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '*S-1-5-32-544:F')

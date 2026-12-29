@@ -22,6 +22,15 @@ foreach ($file in Get-ChildItem $second -Filter *.ps1) {
     Check "$($file.Name) has no spellings that Windows 7 does not know" (-not @($tree.FindAll({ $a = $args[0]; ($a -is [Management.Automation.Language.TypeExpressionAst] -and "$a" -match 'pscustomobject|ordered') -or ($a -is [Management.Automation.Language.ConvertExpressionAst] -and "$($a.Type)" -match 'pscustomobject|ordered') -or ($a -is [Management.Automation.Language.BinaryExpressionAst] -and "$($a.Operator)" -match '^(I|C)?(Not)?In$') }, $true)).Count)
 }
 
+# The folder may have [ and ] in its name. Without -LiteralPath these commands would search with them and find nothing.
+foreach ($file in $files) {
+    $tree = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
+    $loose = @($tree.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] }, $true) | Where-Object {
+        $_.GetCommandName() -match '^(Test-Path|Copy-Item|Move-Item|Remove-Item|Get-Item|Get-ChildItem|Get-Content|Set-Content|Add-Content|Start-Transcript)$' -and
+        "$_" -match '\$(here|PSScriptRoot|Auto|Root|DataFolder|ProgramsFolder|SandboxFolder|SecondPCFolder|IsoFolder|log|pack|update|tool)\b' -and "$_" -notmatch '-LiteralPath' })
+    Check "$($file.Name) works in a folder with square brackets$(if ($loose) { ": $($loose -join ' / ')" })" (-not $loose.Count)
+}
+
 # ---------- Choosing sizes and places ----------
 & {
     . (Join-Path $scripts 'Setup.ps1') -FunctionsOnly

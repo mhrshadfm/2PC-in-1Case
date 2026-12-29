@@ -309,7 +309,7 @@ function Save-SecondPCPackage($Settings, [string]$StreamName, [string]$Ip) {
     # These two are protected before a password is in them.
     foreach ($file in (Join-Path $files 'settings.txt'), (Join-Path $SecondPCFolder 'My Windows password.txt')) { [IO.File]::WriteAllText($file, ''); Protect-File $file }
     foreach ($name in 'MoonlightSetup-6.2.0.exe', 'moonlight-x64.pack', 'moonlight-x86.pack') { Copy-Item -LiteralPath (Join-Path $ProgramsFolder $name) -Destination $files -Force }
-    foreach ($update in Get-ChildItem -Path (Join-Path $ProgramsFolder 'Windows6.1-KB2999226-*.msu') -ErrorAction SilentlyContinue) { Copy-Item -LiteralPath $update.FullName -Destination $files -Force }
+    foreach ($update in Get-ChildItem -LiteralPath $ProgramsFolder -Filter 'Windows6.1-KB2999226-*.msu' -ErrorAction SilentlyContinue) { Copy-Item -LiteralPath $update.FullName -Destination $files -Force }
     [IO.File]::WriteAllLines((Join-Path $files 'settings.txt'), [string[]]$lines)
     [IO.File]::WriteAllLines((Join-Path $SecondPCFolder 'My Windows password.txt'), [string[]]@("User:      $($Settings.WindowsUser)", "Password:  $($Settings.WindowsPassword)"))
     Write-Good "The folder for the second PC is ready: $SecondPCFolder"
@@ -319,7 +319,7 @@ function Save-SecondPCPackage($Settings, [string]$StreamName, [string]$Ip) {
     if ($sticks.Count -eq 1 -and (Read-Host "   Copy it to the USB stick $($sticks[0].DriveLetter): ($($sticks[0].FileSystemLabel)) now? Y or N") -match '^[yY]') {
         $target = "$($sticks[0].DriveLetter):\For the second PC"
         New-Item -ItemType Directory -Force -Path $target | Out-Null
-        Copy-Item -Path (Join-Path $SecondPCFolder '*') -Destination $target -Recurse -Force
+        foreach ($item in Get-ChildItem -LiteralPath $SecondPCFolder) { Copy-Item -LiteralPath $item.FullName -Destination $target -Recurse -Force }
         Write-Good "Copied to $target"
     } else {
         Write-Warn "Copy the folder 'For the second PC' to a USB stick and run INSTALL.cmd from it on the second PC."
