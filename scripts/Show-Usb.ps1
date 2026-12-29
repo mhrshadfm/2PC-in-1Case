@@ -61,10 +61,14 @@ function Receive-SecondPC($Udp, [string]$Password, [string]$Mode) {
     $message
 }
 
-# The name is nicer in "This PC", but only when it really leads to the sender.
+function Test-SecondPCName([string]$Name, [string]$Ip) { try { [Net.Dns]::GetHostAddresses($Name).IPAddressToString -contains $Ip } catch { $false } }
+
+# The name is nicer in "This PC", but only when it really leads to the sender. The first choice is kept: when the name is
+# not found for a moment, another path would disconnect a drive that is in use.
+$script:paths = @{}
 function Get-SecondPCPath([string]$Name, [string]$Ip) {
-    if ($Name) { try { if ([Net.Dns]::GetHostAddresses($Name).IPAddressToString -contains $Ip) { return "\\$Name" } } catch { } }
-    "\\$Ip"
+    if (-not $script:paths["$Name|$Ip"]) { $script:paths["$Name|$Ip"] = if ($Name -and (Test-SecondPCName $Name $Ip)) { "\\$Name" } else { "\\$Ip" } }
+    $script:paths["$Name|$Ip"]
 }
 
 function Select-Letter([string]$Wanted, [string[]]$Used) {
