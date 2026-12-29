@@ -115,7 +115,7 @@ try {
     try {
         Remove-Everything
         New-ProtectedFolder $ServiceFolder
-        Copy-Item -Path (Join-Path $PSScriptRoot '*') -Include 'Common.ps1', 'Memory.ps1', 'Keep-SecondWindows.ps1', 'Ask-Owner.ps1' -Destination $ServiceFolder
+        foreach ($name in 'Common.ps1', 'Memory.ps1', 'Keep-SecondWindows.ps1', 'Ask-Owner.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $ServiceFolder }
         Copy-Item -LiteralPath (Join-Path $SandboxFolder 'AppSandbox') -Destination $ServiceFolder -Recurse
         $me = [Security.Principal.WindowsIdentity]::GetCurrent()
         $lan = Get-LanAdapter

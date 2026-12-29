@@ -261,8 +261,7 @@ function Install-GuestPrograms($Settings) {
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
     try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Stream-Setup.ps1') -Destination $stage
-        Copy-Item -Path (Join-Path $ProgramsFolder 'Sunshine*.msi') -Destination $stage
-        Copy-Item -Path (Join-Path $ProgramsFolder 'ViGEmBus*.exe') -Destination $stage
+        foreach ($name in 'Sunshine*.msi', 'ViGEmBus*.exe') { Get-ChildItem -LiteralPath $ProgramsFolder -Filter $name | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $stage } }
         $login = @{ StreamUser = $Settings.StreamUser; StreamPassword = $Settings.StreamPassword; Pin = $Settings.VmPin; StreamName = $VMName }
         [IO.File]::WriteAllText((Join-Path $stage 'stream.json'), ($login | ConvertTo-Json))
         Invoke-Guest 'if not exist C:\2PCin1Case-Setup mkdir C:\2PCin1Case-Setup'
@@ -290,7 +289,7 @@ if ($FunctionsOnly) { return }
 # ---------- Run ----------
 $exitCode = 0
 New-Item -ItemType Directory -Force -Path (Join-Path $DataFolder 'logs') | Out-Null
-Start-Transcript -Path (Join-Path $DataFolder "logs\setup-$(Get-Date -Format yyyyMMdd-HHmmss).txt") | Out-Null
+Start-Transcript -LiteralPath (Join-Path $DataFolder "logs\setup-$(Get-Date -Format yyyyMMdd-HHmmss).txt") | Out-Null
 try {
     Assert-Admin
     Write-Host '2PCin1Case: one PC, two Windows, two people at the same time.' -ForegroundColor White

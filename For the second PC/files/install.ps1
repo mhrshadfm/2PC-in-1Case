@@ -8,7 +8,7 @@ $log = Join-Path (Split-Path -Parent $here) "log-$env:COMPUTERNAME.txt"
 # Shows a line and also writes it to the log on the USB stick. Never pass the pairing code to this.
 function Say([string]$Text, [string]$Color = 'Gray') {
     Write-Host $Text -ForegroundColor $Color
-    try { Add-Content -Path $log -Value ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Text) -Encoding UTF8 } catch { }
+    try { Add-Content -LiteralPath $log -Value ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $Text) -Encoding UTF8 } catch { }
 }
 
 # Moonlight 6.2.0 needs 64-bit Windows 10 version 1809 or newer.
@@ -33,7 +33,7 @@ function Install-Runtime([Version]$Windows, [string]$Arch) {
     if ($Windows.Major -ne 6 -or $Windows.Minor -ne 1) { throw 'A Microsoft update (KB2999226) is missing. Install it from Windows Update, then run INSTALL again.' }
     Say 'Installing a small Microsoft update (1 to 5 minutes). Choose Yes if Windows asks.'
     $update = Join-Path $here "Windows6.1-KB2999226-$Arch.msu"
-    if (-not (Test-Path $update)) { throw "The file Windows6.1-KB2999226-$Arch.msu is missing. Run ""Connect the second PC again.cmd"" on the main PC with internet, then copy this folder again." }
+    if (-not (Test-Path -LiteralPath $update)) { throw "The file Windows6.1-KB2999226-$Arch.msu is missing. Run ""Connect the second PC again.cmd"" on the main PC with internet, then copy this folder again." }
     $code = Start-AsAdmin (Join-Path $env:SystemRoot 'System32\wusa.exe') "`"$update`" /quiet /norestart"
     Say "Microsoft update result: $code"
     if (-not (Test-Path $file)) {
@@ -46,7 +46,7 @@ function Install-Runtime([Version]$Windows, [string]$Arch) {
 # The pack is a compressed list of files (name, size, content), because Windows 7 has no unzip command.
 function Copy-Moonlight([string]$Arch, [string]$Folder) {
     $pack = Join-Path $here "moonlight-$Arch.pack"
-    if (-not (Test-Path $pack)) { throw "The file $pack is missing. Copy the whole folder to the USB stick again." }
+    if (-not (Test-Path -LiteralPath $pack)) { throw "The file $pack is missing. Copy the whole folder to the USB stick again." }
     Get-Process Moonlight -ErrorAction SilentlyContinue | Stop-Process -Force
     $file = [IO.File]::OpenRead($pack)
     try {
@@ -93,7 +93,7 @@ try {
     Say '----- INSTALL started -----'
     Say "Windows $windows $([Environment]::OSVersion.ServicePack) $arch, PowerShell $($PSVersionTable.PSVersion)"
 
-    if (-not (Test-Path (Join-Path $here 'settings.txt'))) {
+    if (-not (Test-Path -LiteralPath (Join-Path $here 'settings.txt'))) {
         throw 'settings.txt is missing. Run "1 - SET UP this PC.cmd" on the main PC first, then copy this folder again.'
     }
 
@@ -120,9 +120,9 @@ try {
     }
     Say "Moonlight is ready: $moonlight" 'Green'
 
-    Copy-Item (Join-Path $here 'play.ps1') $home2 -Force
-    Copy-Item (Join-Path $here 'frame.ps1') $home2 -Force
-    Copy-Item (Join-Path $here 'settings.txt') $home2 -Force
+    Copy-Item -LiteralPath (Join-Path $here 'play.ps1') $home2 -Force
+    Copy-Item -LiteralPath (Join-Path $here 'frame.ps1') $home2 -Force
+    Copy-Item -LiteralPath (Join-Path $here 'settings.txt') $home2 -Force
     $desktop = [Environment]::GetFolderPath('Desktop')
     New-Shortcut (Join-Path $desktop 'My Windows.lnk')
     New-Shortcut (Join-Path ([Environment]::GetFolderPath('Startup')) 'My Windows.lnk')
