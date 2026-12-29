@@ -118,7 +118,7 @@ The second Windows is a virtual PC made with App Sandbox, which shares the graph
 - **Both share one PC.** Two heavy games at once share the power of one card and one processor.
 - **When the second Windows starts or stops,** the internet of the main PC may pause for some seconds.
 - **Do you already use App Sandbox yourself?** Then don't use 2PCin1Case on that PC yet. Both would control the same program.
-- **What setup changes on the second PC:** closing the lid does nothing, it does not sleep while plugged in, and AutoPlay is off. You find these in the Control Panel.
+- **What setup changes on the second PC:** closing the lid does nothing, it does not sleep while plugged in, and AutoPlay is off. `REMOVE.cmd` leaves these as they are; you find them in the Control Panel. To show its USB drives in the second Windows, it also gets a hidden account (`mywindows-usb`, only for these drives), file sharing with a firewall rule for the home network, and a background task. `REMOVE.cmd` takes the account, the rule and the task away.
 - **What "Always ready" changes on the main PC:** a Windows service, one firewall rule for the home network, "fast startup" off, and the network card may wake the PC.
 
 ### Security
