@@ -14,6 +14,8 @@ if (-not $Quick) {
     [void]$simulation.AddCommand((Join-Path $PSScriptRoot 'Run-Hidden.ps1')).AddParameter('Script', (Join-Path $PSScriptRoot 'Simulate-SecondPC.ps1')).AddParameter('Each', $cases).AddParameter('Seconds', 100)
     $waiting = $simulation.BeginInvoke()
 }
+# When a check stops everything with an error, the simulations still end and clean up after themselves.
+trap { if ($waiting) { try { [void]$simulation.EndInvoke($waiting) } catch { } }; break }
 
 # ---------- Every script can be read, and nothing here can change a disk ----------
 $files = @(Get-ChildItem -LiteralPath $scripts, $second -Filter *.ps1)
