@@ -20,8 +20,8 @@ You do not need these links to install 2PCin1Case. They are here so that everybo
 Sunshine and Moonlight are used unchanged. Their source code, as the projects published it for exactly these versions, is
 available at no charge:
 
-- On the same [release page](https://github.com/mhrshadfm/2PC-in-1Case/releases/tag/v0.9.0) as the programs, in
-  `GPL-source-code-v0.9.0.zip`: Sunshine 2026.914.233613 with its submodules, Moonlight 6.2.0 and Moonlight 6.0.1.
+- On the [release page of 0.9.0](https://github.com/mhrshadfm/2PC-in-1Case/releases/tag/v0.9.0), in
+  `GPL-source-code-v0.9.0.zip`. The programs in the newer release ZIPs are the same: Sunshine 2026.914.233613 with its submodules, Moonlight 6.2.0 and Moonlight 6.0.1.
 - Also at the projects themselves, under the tags `v2026.914.233613`, `v6.2.0` and `v6.0.1`.
 
 Both programs also contain libraries made by others, for example Qt, SDL, FFmpeg and OpenSSL, under their own licenses.

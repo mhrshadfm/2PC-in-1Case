@@ -16,16 +16,16 @@ if (-not $Quick) {
 }
 
 # ---------- Every script can be read, and nothing here can change a disk ----------
-$files = @(Get-ChildItem $scripts, $second -Filter *.ps1)
+$files = @(Get-ChildItem -LiteralPath $scripts, $second -Filter *.ps1)
 foreach ($file in $files) {
     $problems = $null
     [void][Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$problems)
     Check "$($file.Name) can be read" (-not $problems)
-    Check "$($file.Name) never changes a disk" ((Get-Content $file.FullName -Raw) -notmatch 'New-Partition|Format-Volume|Initialize-Disk|Clear-Disk|Set-Disk|Remove-Partition|Resize-Partition|Set-Partition|\bdiskpart\b')
+    Check "$($file.Name) never changes a disk" ((Get-Content -LiteralPath $file.FullName -Raw) -notmatch 'New-Partition|Format-Volume|Initialize-Disk|Clear-Disk|Set-Disk|Remove-Partition|Resize-Partition|Set-Partition|\bdiskpart\b')
 }
 # The second PC may have PowerShell 2.0 (Windows 7): no newer commands or spellings there.
-foreach ($file in Get-ChildItem $second -Filter *.ps1) {
-    Check "$($file.Name) has only plain letters" ((Get-Content $file.FullName -Raw) -notmatch '[^\x00-\x7F]')
+foreach ($file in Get-ChildItem -LiteralPath $second -Filter *.ps1) {
+    Check "$($file.Name) has only plain letters" ((Get-Content -LiteralPath $file.FullName -Raw) -notmatch '[^\x00-\x7F]')
     $tree = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
     $names = @($tree.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
     Check "$($file.Name) has no commands that Windows 7 does not know" (-not @($names | Where-Object { $_ -match '^(Get-CimInstance|Invoke-WebRequest|Invoke-RestMethod|Expand-Archive|Get-FileHash|ConvertTo-Json|ConvertFrom-Json|Get-Net.*|Register-ScheduledTask|Unblock-File|Get-Volume)$' }).Count)
@@ -33,8 +33,8 @@ foreach ($file in Get-ChildItem $second -Filter *.ps1) {
 }
 
 # The C# parts there must also fit the old compiler of Windows 7 (C# 3).
-foreach ($file in Get-ChildItem $second -Filter *.ps1) {
-    $text = Get-Content $file.FullName -Raw
+foreach ($file in Get-ChildItem -LiteralPath $second -Filter *.ps1) {
+    $text = Get-Content -LiteralPath $file.FullName -Raw
     Check "$($file.Name) uses no newer functions than Windows 7 knows" ($text -notmatch '::new\(|\.Where\(|\.ForEach\(|IsNullOrWhiteSpace|Get-Content [^\r\n]*-Raw|\$PSScriptRoot')
     $number = 0
     foreach ($part in [regex]::Matches($text, "(?s)@'\r?\n(using .*?)\r?\n'@")) {
@@ -105,9 +105,9 @@ foreach ($file in $files) {
     $pc.MemoryGB = 7.9; $pc.Build = 19045; $pc.Virtualization = $false; $pc.Cards = @('AMD Radeon RX 6800')
     $found = @(Test-ThisPC $pc)
     Check 'PC: every problem is named' (@($found | Where-Object { $_.Kind -eq 'Stop' }).Count -eq 3 -and @($found | Where-Object { $_.Kind -eq 'Note' }).Count -eq 1)
-    Check 'On the chosen drive only files with our own name are made' (@([regex]::Matches((Get-Content "$root\scripts\Setup.ps1" -Raw), 'rive\)?\}?:\\(?!2PCin1Case)[A-Za-z]')).Count -eq 0)
-    $named = @([regex]::Matches((Get-Content "$root\scripts\Setup.ps1" -Raw), 'rive\)?\}?:\\(2PCin1Case[^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -ne '2PCin1Case-setup-temp' })
-    $remove = Get-Content "$root\scripts\Remove.ps1" -Raw
+    Check 'On the chosen drive only files with our own name are made' (@([regex]::Matches((Get-Content -LiteralPath "$root\scripts\Setup.ps1" -Raw), 'rive\)?\}?:\\(?!2PCin1Case)[A-Za-z]')).Count -eq 0)
+    $named = @([regex]::Matches((Get-Content -LiteralPath "$root\scripts\Setup.ps1" -Raw), 'rive\)?\}?:\\(2PCin1Case[^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -ne '2PCin1Case-setup-temp' })
+    $remove = Get-Content -LiteralPath "$root\scripts\Remove.ps1" -Raw
     Check 'Removing names everything that stays on the chosen drive' ($named.Count -ge 2 -and -not @($named | Where-Object { -not $remove.Contains($_) }).Count)
     Check 'The project is never inside a folder that gets deleted' ((Test-SafeRoot 'C:\2PCin1Case') -and (Test-SafeRoot "$env:ProgramFiles\2PCin1Case") -and -not (Test-SafeRoot $ServiceFolder) -and -not (Test-SafeRoot "$TalkFolder\x"))
     Check 'Passwords are strong enough and different' ((New-Password).Length -eq 11 -and (New-Password) -cne (New-Password) -and (New-Pin) -match '^\d{4}$')
@@ -133,7 +133,7 @@ foreach ($file in $files) {
             Check 'Programs: complete after an interruption' (($there -join ' ') -eq 'AppSandbox.exe library.dll openssh.zip tools\agent.exe' -and [IO.File]::ReadAllText((Join-Path $app 'AppSandbox.exe')) -eq 'zip\AppSandbox.exe')
         } finally { Remove-Item -LiteralPath $place -Recurse -Force }
     }
-    foreach ($file in $ProgramList.files) { if (Test-Path (Join-Path $ProgramsFolder $file.name)) { Check "Program $($file.name) is unchanged" (Test-Program (Join-Path $ProgramsFolder $file.name) $file.sha256) } }
+    foreach ($file in $ProgramList.files) { if (Test-Path -LiteralPath (Join-Path $ProgramsFolder $file.name)) { Check "Program $($file.name) is unchanged" (Test-Program (Join-Path $ProgramsFolder $file.name) $file.sha256) } }
 }
 
 # ---------- Taking the service away ----------
