@@ -3,8 +3,12 @@
 # It stays active: when that Windows is off or restarts, it waits and opens it again by itself.
 # When it is started and the main PC is off, it turns the main PC on through the network (Wake on LAN).
 # When a monitor is connected to a laptop, it uses that monitor in its best size, also after the lid was closed or opened.
-# On an old PC it opens a lighter picture during a game, because its graphics chip is too slow for the big one (usb.ps1 asks
-# the second Windows). LIGHT_GAMES in settings.txt: auto (only before Windows 10), on or off.
+# (Some laptops turn the monitor dark when the lid is closed. That comes from programs of the laptop maker: see LID_FIX in
+# usb-setup.ps1, and lid-test.ps1 for other laptops.)
+# On an old PC it opens a lighter picture during games and internet programs, because its graphics chip is too slow for the big
+# one (usb.ps1 asks the second Windows). LIGHT_GAMES in settings.txt: auto (only before Windows 10), on or off.
+# With a monitor the sound goes to the monitor too, once for each monitor.
+# When no picture comes, it opens Moonlight again instead of waiting in front of a dark screen.
 # It ends when the user leaves with Ctrl + Alt + Shift + Q or presses "Close".
 # -PrepareOnly connects the first time but does not open the Windows (used by INSTALL).
 param([switch]$PrepareOnly, [switch]$FunctionsOnly)
@@ -193,16 +197,29 @@ public class MyWatch : Form {
     [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
     [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags, ref uint paths, [Out] byte[] path, ref uint modes, [Out] byte[] mode, IntPtr topology);
     [DllImport("user32.dll")] static extern int SetDisplayConfig(uint paths, IntPtr path, uint modes, IntPtr mode, uint flags);
+    [DllImport("wtsapi32.dll")] static extern bool WTSRegisterSessionNotification(IntPtr window, int flags);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Physical { public IntPtr Handle; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Name; }
+    [DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window, int flags);
+    [DllImport("dxva2.dll")] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr monitor, out uint count);
+    [DllImport("dxva2.dll", CharSet = CharSet.Unicode)] static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr monitor, uint count, [Out] Physical[] list);
+    [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitor(IntPtr monitor);
+    [DllImport("dxva2.dll")] static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr monitor, byte code, IntPtr type, out uint now, out uint max);
     public static volatile int Lid = -1, Power = -1, Changes = 0, Closings = 0, Openings = 0, LidTime = 0;   // Lid: 1 open, 0 closed. Power: 0 the screens are dark
+    public static volatile int Sleeps = 0, Locked = 0;   // how often this PC went to sleep, and whether its sign-in screen is shown
     static Thread thread;
     public static void Begin() { if (thread != null) return; thread = new Thread(Run); thread.IsBackground = true; thread.SetApartmentState(ApartmentState.STA); thread.Start(); }
     static void Run() {
         MyWatch window = new MyWatch(); IntPtr handle = window.Handle;
         Guid lid = new Guid("ba3e0f4d-b817-4094-a2d1-d56379e6a0f3"), power = new Guid("02731015-4510-4526-99e6-e5a17ebd1aea");
         RegisterPowerSettingNotification(handle, ref lid, 0); RegisterPowerSettingNotification(handle, ref power, 0);
+        WTSRegisterSessionNotification(handle, 0);
         Application.Run(); GC.KeepAlive(window); }
     protected override void WndProc(ref Message m) {
         if (m.Msg == 0x7E) Changes++;
+        if (m.Msg == 0x218 && m.WParam.ToInt64() == 4) Sleeps++;
+        if (m.Msg == 0x2B1 && m.WParam.ToInt64() == 7) Locked = 1;
+        if (m.Msg == 0x2B1 && m.WParam.ToInt64() == 8) Locked = 0;
         if (m.Msg == 0x218 && m.WParam.ToInt64() == 0x8013 && m.LParam != IntPtr.Zero) {
             Guid what = (Guid)Marshal.PtrToStructure(m.LParam, typeof(Guid)); int value = Marshal.ReadInt32(m.LParam, 20);
             if (what.ToString() == "ba3e0f4d-b817-4094-a2d1-d56379e6a0f3") {
@@ -230,6 +247,18 @@ public class MyWatch : Form {
         return false; }
     // "Projector only" without the picture of Windows for it. 0 means it worked.
     public static int UseOutside() { return SetDisplayConfig(0, IntPtr.Zero, 0, IntPtr.Zero, 0x80 | 0x8); }
+    // Asks the monitor itself through its cable, because Windows does not notice a dark one. "on 6000" = on, 60.00 pictures per second.
+    public static string Ask() {
+        IntPtr screen = MonitorFromWindow(GetDesktopWindow(), 1); uint count, now, max;
+        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(screen, out count) || count == 0) return "unknown";
+        Physical[] list = new Physical[count]; if (!GetPhysicalMonitorsFromHMONITOR(screen, count, list)) return "unknown";
+        string text = "no answer";
+        for (int i = 0; i < count; i++) {
+            for (int t = 0; t < 2 && text == "no answer"; t++) if (GetVCPFeatureAndVCPFeatureReply(list[i].Handle, 0xD6, IntPtr.Zero, out now, out max)) {
+                text = now == 1 ? "on" : "off (" + now + ")";
+                if (GetVCPFeatureAndVCPFeatureReply(list[i].Handle, 0xAE, IntPtr.Zero, out now, out max)) text += " " + now; }
+            DestroyPhysicalMonitor(list[i].Handle); }
+        return text; }
     public static void Wake() { SetThreadExecutionState(3); SendNotifyMessageW((IntPtr)0xffff, 0x112, (IntPtr)0xF170, (IntPtr)(-1)); mouse_event(1, 1, 0, 0, IntPtr.Zero); mouse_event(1, -1, 0, 0, IntPtr.Zero); }
 }
 '@
@@ -241,7 +270,7 @@ public class MyWatch : Form {
 function Read-Watch {
     $age = 9999
     if ([MyWatch]::LidTime -ne 0) { $age = ([Environment]::TickCount - [MyWatch]::LidTime) / 1000 }
-    New-Object PSObject -Property @{ Lid = [MyWatch]::Lid; Closed = [MyWatch]::Closings; Opened = [MyWatch]::Openings; Changes = [MyWatch]::Changes; Power = [MyWatch]::Power; State = [MyWatch]::Active(); LidAge = $age }
+    New-Object PSObject -Property @{ Lid = [MyWatch]::Lid; Closed = [MyWatch]::Closings; Opened = [MyWatch]::Openings; Changes = [MyWatch]::Changes; Power = [MyWatch]::Power; State = [MyWatch]::Active(); LidAge = $age; Sleeps = [MyWatch]::Sleeps; Locked = [MyWatch]::Locked }
 }
 
 # A short history of the screens. usb.ps1 sends the last lines to the second Windows, so a problem can be read from the main PC.
@@ -257,8 +286,8 @@ function Write-ScreenEvent([string]$Text) {
 }
 
 # Why the second Windows must be opened again on the screen, or nothing. $Start: when it was opened. $Good: 8 seconds later, when all was quiet.
+# Closing the lid alone is no problem: the picture stays on the monitor.
 function Get-ScreenProblem($Start, $Good, $Now) {
-    if ($Now.Closed -ne $Start.Closed) { return 'the lid was closed' }
     if ($Now.Opened -ne $Start.Opened -and $Now.Changes -ne $Start.Changes) { return 'the lid was opened' }
     if ($Good -and $Now.State -ne $Good.State) { return 'the screens changed' }
 }
@@ -340,7 +369,9 @@ function Read-LidAction([string]$Text) {
         @('lid', '5ca83367-6e45-459f-a27b-476b1d01c936', '0 = nothing happens, 1 = sleep'),
         @('sleep after', '29f6c1db-86da-48c5-9fdb-f2b67b1f44da', 'seconds, 0 = never'),
         @('hibernate after', '9d7815a6-7ee4-497e-8888-515a05f02364', 'seconds, 0 = never'),
-        @('password after sleep', '0e796bdb-100d-47d6-a2d5-f7d2daa51f51', '1 = asks')
+        @('password after sleep', '0e796bdb-100d-47d6-a2d5-f7d2daa51f51', '1 = asks'),
+        @('screens off after', '3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e', 'seconds, 0 = never'),
+        @('battery empty', '637ea02f-bbcb-4015-8e2c-a1c7b9c0b546', '1 = sleep, 2 = hibernate, 3 = turns off')
     )
     foreach ($name in $names) {
         $at = $Text.IndexOf($name[1])
@@ -411,6 +442,167 @@ function Use-BestScreen([switch]$ReportOnly) {
     , $now
 }
 
+# ---------- Sound ----------
+$SoundFile = Join-Path $env:ProgramData 'MyWindows\sound.txt'   # the sound devices of this PC; usb.ps1 sends it to the second Windows
+$SoundMemory = Join-Path $here 'sound-set.txt'                  # monitors that already got the sound once
+
+function Add-SoundTools {
+    if ('MySound' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+// State: 1 works, 2 turned off in Windows, 4 not there, 8 nothing plugged in. Form: 1 speakers, 3 headphones, 5 headset, 8 S/PDIF, 9 HDMI or DisplayPort.
+public class MySoundDevice { public string Id = "", Name = "", Bus = ""; public int Form = -1, State = 0; public bool Default = false; }
+public static class MySound {
+    [StructLayout(LayoutKind.Sequential)] public struct Key { public Guid Group; public int Number; public Key(string group, int number) { Group = new Guid(group); Number = number; } }
+    [StructLayout(LayoutKind.Sequential)] public struct Value { public short Type, A, B, C; public IntPtr Data, More; }
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDevices {
+        [PreserveSig] int EnumAudioEndpoints(int flow, int states, out IList list); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDevice device); [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IDevice device); }
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IList { [PreserveSig] int GetCount(out int count); [PreserveSig] int Item(int number, out IDevice device); }
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDevice {
+        [PreserveSig] int Activate(ref Guid what, int context, IntPtr more, [MarshalAs(UnmanagedType.IUnknown)] out object part); [PreserveSig] int OpenPropertyStore(int access, out IProperties properties);
+        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id); [PreserveSig] int GetState(out int state); }
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IProperties { [PreserveSig] int GetCount(out int count); [PreserveSig] int GetAt(int number, out Key key); [PreserveSig] int GetValue(ref Key key, out Value value); }
+    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IVolume {
+        [PreserveSig] int A1(IntPtr x); [PreserveSig] int A2(IntPtr x); [PreserveSig] int A3(out int count); [PreserveSig] int A4(float level, IntPtr who); [PreserveSig] int SetLevel(float level, IntPtr who); [PreserveSig] int A6(out float level); [PreserveSig] int GetLevel(out float level);
+        [PreserveSig] int A8(int channel, float level, IntPtr who); [PreserveSig] int A9(int channel, float level, IntPtr who); [PreserveSig] int A10(int channel, out float level); [PreserveSig] int A11(int channel, out float level); [PreserveSig] int SetMute(int mute, IntPtr who); [PreserveSig] int GetMute(out int mute); }
+    // The part of Windows behind the "Set Default" button of the Sound window.
+    [ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IPolicy {
+        [PreserveSig] int B1(); [PreserveSig] int B2(); [PreserveSig] int B3(); [PreserveSig] int B4(); [PreserveSig] int B5(); [PreserveSig] int B6(); [PreserveSig] int B7(); [PreserveSig] int B8(); [PreserveSig] int B9(); [PreserveSig] int B10();
+        [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role); [PreserveSig] int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string id, int visible); }
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref Value value);
+    static IDevices Open() { return (IDevices)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))); }
+    static IPolicy Policy() { return (IPolicy)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9"))); }
+    static string Text(IProperties from, string group, int number) { Key key = new Key(group, number); Value value; if (from.GetValue(ref key, out value) != 0) return ""; string text = value.Type == 31 ? Marshal.PtrToStringUni(value.Data) : ""; PropVariantClear(ref value); return text; }
+    public static string DefaultId(int role) { IDevice device; string id; if (Open().GetDefaultAudioEndpoint(0, role, out device) != 0 || device == null || device.GetId(out id) != 0) return ""; return id; }
+    public static List<MySoundDevice> All() {
+        List<MySoundDevice> all = new List<MySoundDevice>(); IList list; int count; if (Open().EnumAudioEndpoints(0, 11, out list) != 0 || list.GetCount(out count) != 0) return all;
+        string standard = DefaultId(1);
+        for (int i = 0; i < count; i++) { IDevice device; if (list.Item(i, out device) != 0) continue; MySoundDevice one = new MySoundDevice(); device.GetId(out one.Id); device.GetState(out one.State); one.Default = one.Id == standard;
+            IProperties from; if (device.OpenPropertyStore(0, out from) == 0) {
+                one.Name = Text(from, "a45c254e-df1c-4efd-8020-67d146a850e0", 14); one.Bus = Text(from, "a45c254e-df1c-4efd-8020-67d146a850e0", 24);
+                Key key = new Key("1da5d803-d492-4edd-8c23-e0c0ffee7f0e", 0); Value value; if (from.GetValue(ref key, out value) == 0 && value.Type == 19) one.Form = (int)(value.Data.ToInt64() & 0xffff); }
+            all.Add(one); }
+        return all; }
+    // All of these return 0 when it worked.
+    public static int Use(string id) { IPolicy policy = Policy(); int bad = 0; for (int role = 0; role < 3; role++) { int answer = policy.SetDefaultEndpoint(id, role); if (answer != 0) bad = answer; } return bad; }
+    public static int Show(string id) { return Policy().SetEndpointVisibility(id, 1); }
+    static IVolume Volume(string id) { IDevice device; if (Open().GetDevice(id, out device) != 0) return null; Guid what = new Guid("5CDF2C82-841E-4546-9722-0CF74078229A"); object part; if (device.Activate(ref what, 23, IntPtr.Zero, out part) != 0) return null; return (IVolume)part; }
+    // Volume in percent, -1 when it is muted, -2 when it cannot be read.
+    public static int Level(string id) { IVolume volume = Volume(id); if (volume == null) return -2; int mute; float level; if (volume.GetMute(out mute) != 0 || volume.GetLevel(out level) != 0) return -2; return mute != 0 ? -1 : (int)Math.Round(level * 100); }
+    public static int SetLevel(string id, int percent) { IVolume volume = Volume(id); if (volume == null) return -1; volume.SetMute(0, IntPtr.Zero); return volume.SetLevel(percent / 100f, IntPtr.Zero); }
+}
+'@
+}
+
+function Test-MonitorSound($Device) { $Device.Form -eq 9 -or $Device.Name -match 'HDMI|DisplayPort' }
+
+# What to do with the sound: 'none' (no monitor with sound), 'show' (it is turned off in Windows), 'use', 'already', or 'left' when
+# another device was chosen by hand after the monitor had the sound once.
+function Select-MonitorSound($Devices, [string[]]$Known) {
+    $monitors = @($Devices | Where-Object { Test-MonitorSound $_ })
+    $ready = @($monitors | Where-Object { $_.State -eq 1 })
+    $what = 'none'; $device = $null
+    if ($ready.Count) {
+        $device = $ready[0]
+        foreach ($one in $ready) { if ($one.Default) { $device = $one } }
+        if ($device.Default) { $what = 'already' } elseif ($Known -contains $device.Id) { $what = 'left' } else { $what = 'use' }
+    } elseif (@($monitors | Where-Object { $_.State -eq 2 }).Count) { $what = 'show'; $device = @($monitors | Where-Object { $_.State -eq 2 })[0] }
+    New-Object PSObject -Property @{ What = $what; Device = $device }
+}
+
+# With a monitor the sound goes there too. Old Windows keeps playing on the laptop's own speakers. It is done once for each
+# monitor, so a device that is chosen later by hand (Control Panel > Sound) stays. INSTALL starts from the beginning again.
+function Use-MonitorSound([switch]$ReportOnly) {
+    $lines = @()
+    try {
+        Add-SoundTools
+        $known = @()
+        if (Test-Path -LiteralPath $SoundMemory) { $known = @([IO.File]::ReadAllLines($SoundMemory)) }
+        $pick = Select-MonitorSound ([MySound]::All()) $known
+        if (-not $ReportOnly) {
+            $outside = $false
+            try { Start-ScreenWatch; $outside = [MyWatch]::Active() -match 'outside' } catch { }
+            # The sound of a monitor appears some seconds after its picture.
+            for ($i = 0; $i -lt 5 -and $outside -and $pick.What -eq 'none'; $i++) { Start-Sleep -Seconds 1; $pick = Select-MonitorSound ([MySound]::All()) $known }
+            if ($pick.What -eq 'show') {
+                $lines += "turned on in Windows: $($pick.Device.Name), result $([MySound]::Show($pick.Device.Id))"
+                Start-Sleep -Seconds 2
+                $pick = Select-MonitorSound ([MySound]::All()) $known
+            }
+            if ($pick.What -eq 'use') {
+                $lines += "sound now on the monitor: result $([MySound]::Use($pick.Device.Id))"
+                Start-Sleep -Milliseconds 500
+            }
+            if (@('use', 'already') -contains $pick.What) {
+                $level = [MySound]::Level($pick.Device.Id)
+                if ($known -notcontains $pick.Device.Id) {
+                    if ($level -ge -1 -and $level -lt 20) { $lines += "it was silent ($level), now 60: result $([MySound]::SetLevel($pick.Device.Id, 60))" }
+                    if ([MySound]::DefaultId(1) -eq $pick.Device.Id) { [IO.File]::WriteAllLines($SoundMemory, [string[]]($known + $pick.Device.Id)) }
+                }
+            }
+            if ($pick.What -eq 'left') { $lines += 'another device was chosen by hand, so it stays' }
+        }
+        $list = @([MySound]::All())
+        $states = @{ 1 = 'works'; 2 = 'turned off'; 8 = 'nothing plugged in' }
+        foreach ($one in $list) {
+            $mark = ''; if ($one.Default) { $mark = ' <- used now' }
+            $lines += "$($one.Name) ($($one.Bus), kind $($one.Form)): $($states[$one.State]), volume $([MySound]::Level($one.Id))$mark"
+        }
+        # Only when the monitor has no sound: is the sound part of the graphics card there, and does it have a driver?
+        if (-not @($list | Where-Object { (Test-MonitorSound $_) -and $_.State -eq 1 }).Count) {
+            foreach ($part in @(Get-WmiObject Win32_PnPEntity -Filter "PNPDeviceID LIKE 'HDAUDIO%' OR Service='HDAudBus'")) { if ($part) { $lines += "part $($part.Name), code $($part.ConfigManagerErrorCode), $($part.PNPDeviceID)" } }
+        }
+    } catch { $lines += "sound problem: $($_.Exception.Message)" }
+    try {
+        $folder = Split-Path -Parent $SoundFile
+        if (-not (Test-Path $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
+        [IO.File]::WriteAllLines($SoundFile, [string[]]$lines)
+    } catch { }
+}
+
+# ---------- Picture ----------
+# After the lid was moved and the screens changed: the monitor only, in the size as before. Returns the size of the screen like
+# Use-BestScreen. $Screen: the size before. When this does not lead back to it, the long way of Use-BestScreen is taken.
+function Restore-Picture($Screen) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $steps = @()
+    $only = '^outside [0-9x]+$'
+    $good = $false
+    try {
+        Add-ScreenTools
+        Start-ScreenWatch
+        $sound = ''
+        try { Add-SoundTools; $sound = [MySound]::DefaultId(1) } catch { }
+        for ($try = 1; $try -le 3 -and [MyWatch]::HasOutside(); $try++) {
+            $lid = [MyWatch]::Lid
+            $steps += "lid $lid"
+            if ([MyWatch]::Active() -notmatch $only) { $steps += "monitor $([MyWatch]::UseOutside())" }
+            for ($i = 0; $i -lt 12 -and [MyWatch]::Active() -notmatch $only; $i++) { Start-Sleep -Milliseconds 400 }
+            Start-Sleep -Milliseconds 500
+            $now = [MyScreen]::Now()
+            if ($now[0] -ne $Screen[0] -or $now[1] -ne $Screen[1]) { $steps += "size $([MyScreen]::Set($Screen[0], $Screen[1], $Screen[2]))"; Start-Sleep -Milliseconds 700 }
+            if ([MyWatch]::Lid -eq $lid) { break }
+            [void](Wait-QuietScreen)   # the lid moved again in the meantime
+        }
+        try { [MyWatch]::Wake() } catch { }
+        $now = [MyScreen]::Now()
+        $good = [MyWatch]::Active() -match $only -and $now[0] -eq $Screen[0] -and $now[1] -eq $Screen[1] -and [Math]::Abs($now[2] - $Screen[2]) -le 1
+        # The sound of the monitor goes away with its signal and comes back a little later.
+        if ($good -and $sound) {
+            for ($i = 0; $i -lt 10 -and [MySound]::DefaultId(1) -ne $sound; $i++) {
+                if (@([MySound]::All() | Where-Object { $_.Id -eq $sound -and $_.State -eq 1 }).Count) { $steps += "sound $([MySound]::Use($sound))" }
+                Start-Sleep -Milliseconds 400
+            }
+        }
+        $steps += "now $([MyWatch]::Active()) $($now -join 'x')"
+    } catch { $steps += $_.Exception.Message; $good = $false }
+    Write-ScreenEvent "signal: $($steps -join ', '), good $good, $([int]$clock.Elapsed.TotalSeconds) s"
+    if ($good) { return , $now }
+    $now = Use-BestScreen
+    Use-MonitorSound
+    , $now
+}
+
 # $Screen: width, height and pictures per second of the screen of this PC.
 # $Mode: 'desktop' for the sharpest picture, or the lighter picture during a game, as written by Read-Mode.
 function Get-StreamArguments([string]$Address, $Screen, [string]$Mode = 'desktop') {
@@ -432,7 +624,9 @@ function Get-StreamArguments([string]$Address, $Screen, [string]$Mode = 'desktop
 $ModeFile = Join-Path $env:ProgramData 'MyWindows\mode.txt'   # written by usb.ps1
 $GameMode = '^game\|(\d{3,4})x(\d{3,4})x(\d{2,3})\|(\d{4,5})(\|(novsync|software))*$'
 $LightGames = $true   # set from settings.txt below
-function Test-LightGames([string]$Setting, [Version]$Windows) {
+
+# LIGHT_GAMES and LID_FIX in settings.txt: on, off, or auto = only before Windows 10.
+function Test-Choice([string]$Setting, [Version]$Windows) {
     if ($Setting -eq 'on') { return $true }
     if ($Setting -eq 'off') { return $false }
     $Windows.Major -lt 10
@@ -463,26 +657,60 @@ function Get-PictureNumbers([string]$Text) {
     $line
 }
 
-function Write-PictureNumbers([DateTime]$Since, [string]$Folder) {
+# The logs of Moonlight that are there now. The newest one cannot be found by its time, because the clock of an old laptop jumps back.
+function Get-MoonlightLogs([string]$Folder) {
+    $logs = @{}
+    foreach ($place in @([IO.Path]::GetTempPath(), $Folder)) { foreach ($file in @(Get-ChildItem -Path $place -Filter 'Moonlight-*.log' -ErrorAction SilentlyContinue)) { if ($file) { $logs[$file.FullName] = $file.LastWriteTimeUtc.Ticks } } }
+    $logs
+}
+
+# The log that was not there before, or was written since then.
+function Find-NewLog($Before, [string]$Folder) {
+    $now = Get-MoonlightLogs $Folder
+    foreach ($name in @($now.Keys)) { if (-not $Before.ContainsKey($name) -or $Before[$name] -ne $now[$name]) { return $name } }
+}
+
+# $Tail: only the last bytes, so a long log is quick to read.
+function Read-OpenFile([string]$Path, [int]$Tail) {
+    $stream = New-Object IO.FileStream($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]([int][IO.FileShare]::ReadWrite -bor [int][IO.FileShare]::Delete))
     try {
-        $logs = @(foreach ($place in @([IO.Path]::GetTempPath(), $Folder)) { Get-ChildItem -Path $place -Filter 'Moonlight-*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $Since } })
-        $newest = $logs | Sort-Object LastWriteTime | Select-Object -Last 1
-        if (-not $newest) { return }
-        $stream = New-Object IO.FileStream($newest.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-        try { $text = (New-Object IO.StreamReader($stream)).ReadToEnd() } finally { $stream.Close() }
-        $line = Get-PictureNumbers $text
+        if ($Tail -and $stream.Length -gt $Tail) { [void]$stream.Seek(-$Tail, [IO.SeekOrigin]::End) }
+        (New-Object IO.StreamReader($stream)).ReadToEnd()
+    } finally { $stream.Close() }
+}
+
+function Write-PictureNumbers($Before, [string]$Folder) {
+    try {
+        $file = Find-NewLog $Before $Folder
+        if (-not $file) { return }
+        $line = Get-PictureNumbers (Read-OpenFile $file)
         if ($line) { Write-ScreenEvent $line }
     } catch { }
 }
 
-# Waits until Moonlight ends. Returns 'left' when the user closed it, 'lost' when the second Windows went off, and 'screen' when
-# the lid was moved or the screens changed: then the picture must be opened again, or it stays dark or gets a wrong size.
-# 'mode' means that a game was opened or closed, so the picture is opened again in the other size.
+# How far Moonlight is: 'unknown' (no log), 'opening', 'picture', or 'ended' when it only shows a message about a lost connection.
+function Get-StreamState($Before, [string]$Folder, [bool]$Picture) {
+    try {
+        $file = Find-NewLog $Before $Folder
+        if (-not $file) { return 'unknown' }
+        $tail = 0; if ($Picture) { $tail = 30000 }
+        $text = Read-OpenFile $file $tail
+        if ($text -match 'Connection terminated') { return 'ended' }
+        if ($Picture -or $text -match 'Received first video packet') { return 'picture' }
+        'opening'
+    } catch { 'unknown' }
+}
+
+# Waits until Moonlight ends. Returns 'left' when the user closed it, 'lost' when the second Windows went off, 'lid' when the lid was
+# moved, and 'screen' when the screens changed: then the picture must be opened again, or it stays dark or gets a wrong size.
+# 'mode' means that a game or an internet program was opened or closed, so the picture is opened again in the other size.
+# 'stuck' means that Moonlight is open but shows no picture (30 seconds), or only a message that the connection ended.
 $script:repairs = @()
-function Watch-Stream($Run, [string]$Address, [string]$Mode = 'desktop') {
-    $misses = 0; $other = 0
-    $start = $null; $good = $null; $last = $null; $odd = 0; $second = 0
-    try { Start-ScreenWatch; $start = Read-Watch } catch { }
+$script:dark = 0   # how often in a row no picture came
+function Watch-Stream($Run, [string]$Address, [string]$Mode = 'desktop', $Before, [string]$Folder, [int]$Patience = 30) {
+    $misses = 0; $other = 0; $picture = $false
+    $start = $null; $good = $null; $last = $null; $odd = 0; $second = 0; $stuck = 0; $lid = -1; $ask = 0
+    try { Start-ScreenWatch; $start = Read-Watch; $lid = $start.Lid } catch { }
     while (-not $Run.WaitForExit(1000)) {
         $second++
         if ($second -ge 8 -and (Read-Mode) -ne $Mode) { $other++ } else { $other = 0 }
@@ -490,11 +718,22 @@ function Watch-Stream($Run, [string]$Address, [string]$Mode = 'desktop') {
         if ($start) {
             $now = Read-Watch
             $sign = "$($now.State), lid $($now.Lid), power $($now.Power), changes $($now.Changes)"
+            if ($now.Sleeps) { $sign += ", slept $($now.Sleeps) times" }
+            if ($now.Locked) { $sign += ', locked' }
             if ($sign -ne $last) { Write-ScreenEvent $sign; $last = $sign }
+            # Some seconds after the lid moved, the monitor itself says whether it still has a picture.
+            if ($now.Lid -ne $lid) { $lid = $now.Lid; $ask = $second + 5 }
+            if ($second -eq $ask) { Write-ScreenEvent "lid $lid, the monitor says: $([MyWatch]::Ask())" }
             if ($second -ge 8) {
-                if (-not $good) { $good = $now }
+                if (-not $good) { $good = $now; if ($start.State -match '^outside [0-9x]+$') { $good = $start } }   # not when the screens changed in these 8 seconds
                 $why = Get-ScreenProblem $start $good $now
                 if ($why) { $odd++ } else { $odd = 0 }
+                if ($why -like 'the lid*') {
+                    Write-ScreenEvent "$why, opening again"
+                    try { $Run.Kill(); [void]$Run.WaitForExit(5000) } catch { }
+                    [void](Wait-QuietScreen)   # Windows changes the screens itself when the lid opens
+                    return 'lid'
+                }
                 if ($odd -ge 2) {
                     $script:repairs = @($script:repairs | Where-Object { ((Get-Date) - $_).TotalMinutes -lt 3 })
                     if ($script:repairs.Count -ge 3) { Write-ScreenEvent "$why, left as it is"; $start = $now; $good = $now; $odd = 0 }   # it does not help, so no endless blinking
@@ -511,6 +750,20 @@ function Watch-Stream($Run, [string]$Address, [string]$Mode = 'desktop') {
             }
         }
         if ($second % 4 -ne 0) { continue }
+        if ($Before) {
+            $state = Get-StreamState $Before $Folder $picture
+            if ($state -eq 'picture' -and -not $picture) { $picture = $true; $script:dark = 0; Write-ScreenEvent "the picture is there after $second s" }
+            # When the second Windows is turning off, the lines below see that it does not answer any more.
+            if (($state -eq 'ended' -or ($state -eq 'opening' -and $second -ge $Patience)) -and (Test-Address $Address)) {
+                $stuck++
+                if ($stuck -eq 3) {
+                    $script:dark++
+                    # After 4 tries it does not help. Then the message of Moonlight stays, so that it can be read.
+                    if ($script:dark -gt 4) { Write-ScreenEvent "no picture ($state), left as it is" }
+                    else { Write-ScreenEvent "no picture ($state) after $second s, opening again"; Close-Moonlight $Run; return 'stuck' }
+                }
+            } else { $stuck = 0 }
+        }
         if (Test-Address $Address) { $misses = 0 } else { $misses++ }
         if ($misses -ge 3) {
             # Moonlight may still show its "connection lost" message, so close it.
@@ -519,7 +772,7 @@ function Watch-Stream($Run, [string]$Address, [string]$Mode = 'desktop') {
         }
     }
     # Moonlight ended by itself because the lid was moved.
-    if ($start) { $now = Read-Watch; if ($now.LidAge -lt 12 -and $second -ge 3) { Write-ScreenEvent 'Moonlight ended after the lid moved, opening again'; [void](Wait-QuietScreen); return 'screen' } }
+    if ($start) { $now = Read-Watch; if ($now.LidAge -lt 12 -and $second -ge 3) { Write-ScreenEvent 'Moonlight ended after the lid moved, opening again'; [void](Wait-QuietScreen); return 'lid' } }
     # A Windows that is shutting down stops answering within some seconds.
     $misses = 0
     for ($i = 0; $i -lt 10; $i++) {
@@ -540,11 +793,16 @@ function Get-Lock([string]$Path, [int]$Seconds) {
 
 if ($FunctionsOnly) { return }
 
+# INSTALL starts this program from the USB stick. When the stick is pulled out, a program that still stands in its folder
+# cannot start anything any more. So it moves to its own folder on this PC first.
+[Environment]::CurrentDirectory = $here
+Set-Location -LiteralPath $here
+
 $settings  = Read-SettingsFile (Join-Path $here 'settings.txt')
 $moonlight = Find-Moonlight
 if (-not $moonlight) { Show-Message 'Moonlight is missing. Run INSTALL from the USB stick again.'; exit 1 }
 $addresses = @($settings['VM_NAME'], $settings['VM_IP'])
-$LightGames = Test-LightGames $settings['LIGHT_GAMES'] ([Environment]::OSVersion.Version)
+$LightGames = Test-Choice $settings['LIGHT_GAMES'] ([Environment]::OSVersion.Version)
 $stay = -not $PrepareOnly
 
 # A second click while it is already open does nothing. After leaving, the first copy needs up to 20 seconds to end.
@@ -572,14 +830,17 @@ while ($true) {
     }
     if ($PrepareOnly) { exit 0 }
     $wake = $false
-    if ($why -ne 'mode') { $screen = Use-BestScreen }   # a game changes nothing on the screens
+    if ($why -eq 'lid') { $screen = Restore-Picture $screen }
+    elseif ($why -ne 'mode') { $screen = Use-BestScreen; Use-MonitorSound }   # a game changes nothing on the screens
     $mode = Read-Mode
-    $began = Get-Date
+    $folder = Split-Path -Parent $moonlight
+    $before = Get-MoonlightLogs $folder
     Write-ScreenEvent "opening the second Windows, screen $($screen -join 'x'), $mode"
-    $run = Start-Process -FilePath $moonlight -ArgumentList (Get-StreamArguments $address $screen $mode) -WorkingDirectory (Split-Path -Parent $moonlight) -PassThru
+    $run = Start-Process -FilePath $moonlight -ArgumentList (Get-StreamArguments $address $screen $mode) -WorkingDirectory $folder -PassThru
     if (-not $stay) { exit 0 }
     $null = $run.Handle
-    $why = Watch-Stream $run $address $mode
-    Write-PictureNumbers $began (Split-Path -Parent $moonlight)
+    $why = Watch-Stream $run $address $mode $before $folder
+    Write-PictureNumbers $before $folder
+    Write-ScreenEvent "Moonlight ended: $why"
     if ($why -eq 'left') { exit 0 }
 }

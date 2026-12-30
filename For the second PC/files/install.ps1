@@ -74,13 +74,26 @@ function Stop-OldPlay([string]$Folder) {
     $old.Count
 }
 
-# LIGHT_GAMES may have been changed on this PC (see README), so that line stays. Everything else comes from the USB stick.
+# What Moonlight wrote about sound, the first picture and problems, from its last logs. For the log on the USB stick. Needs play.ps1.
+function Get-MoonlightNotes([string]$Folder) {
+    $files = @(foreach ($place in @([IO.Path]::GetTempPath(), $Folder)) { Get-ChildItem -Path $place -Filter 'Moonlight-*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -le (Get-Date).AddMinutes(5) } })
+    foreach ($file in @($files | Sort-Object LastWriteTime | Select-Object -Last 4)) {
+        "$($file.Name), $($file.Length) bytes, $($file.LastWriteTime.ToString('MM-dd HH:mm:ss'))"
+        $lines = @((Read-OpenFile $file.FullName) -split '\r?\n' | Where-Object { $_ -match 'audio|fail|error|terminat|first |Starting|decoder|renderer|resolution|unable|hung|reset' })
+        if ($lines.Count -gt 40) { $lines = @($lines[0..24]) + '...' + @($lines[($lines.Count - 14)..($lines.Count - 1)]) }
+        foreach ($line in $lines) { if ($line.Length -gt 170) { $line.Substring(0, 170) } else { $line } }
+    }
+}
+
+# LIGHT_GAMES and LID_FIX may have been changed on this PC (see README), so these lines stay. Everything else comes from the USB stick.
 function Copy-Settings([string]$From, [string]$To) {
-    $choice = '^\s*LIGHT_GAMES\s*='
     $lines = @([IO.File]::ReadAllLines($From))
-    $kept = @()
-    if ([IO.File]::Exists($To)) { $kept = @([IO.File]::ReadAllLines($To) | Where-Object { $_ -match $choice }) }
-    if ($kept.Count) { $lines = @($lines | Where-Object { $_ -notmatch $choice }) + $kept }
+    $old = @()
+    if ([IO.File]::Exists($To)) { $old = @([IO.File]::ReadAllLines($To)) }
+    foreach ($choice in '^\s*LIGHT_GAMES\s*=', '^\s*LID_FIX\s*=') {
+        $kept = @($old | Where-Object { $_ -match $choice })
+        if ($kept.Count) { $lines = @($lines | Where-Object { $_ -notmatch $choice }) + $kept }
+    }
     [IO.File]::WriteAllLines($To, [string[]]$lines)
 }
 
@@ -90,6 +103,7 @@ function New-Shortcut([string]$Path) {
     $link.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
     $link.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f (Join-Path $home2 'play.ps1')
     $link.IconLocation = "$moonlight,0"
+    $link.WorkingDirectory = $home2   # not the USB stick, which may be pulled out at any time
     $link.WindowStyle = 7
     $link.Save()
 }
@@ -113,6 +127,19 @@ try {
     if (-not (Test-Path $home2)) { New-Item -ItemType Directory -Path $home2 | Out-Null }
     $ended = Stop-OldPlay $home2
     if ($ended) { Say 'Ended the old My Windows program. The second Windows stays on.' }
+    . (Join-Path $here 'play.ps1') -FunctionsOnly
+    try { foreach ($line in @(Get-MoonlightNotes (Join-Path $home2 'Moonlight'))) { Add-Content -LiteralPath $log -Value "    $line" -Encoding UTF8 } } catch { }
+
+    # The only question of INSTALL: old Windows asks for its password again when it wakes up from sleep. That is the lock.
+    $more = ''
+    if (@(try { Read-LidAction } catch { }) -match '^password after sleep: .*[1-9]\d* ?[,(]') {
+        Write-Host ''
+        Write-Host 'QUESTION: after sleep, this PC asks for its Windows password again (it looks locked).' -ForegroundColor Cyan
+        Write-Host 'Without it, anybody who wakes this PC up gets in without a password.' -ForegroundColor Cyan
+        Write-Host 'The password when this PC starts stays in both cases.' -ForegroundColor Cyan
+        $yes = Read-Host 'Stop asking after sleep? Type Y and press Enter for yes. Only Enter keeps it as it is'
+        if ("$yes".Trim() -match '^(y|yes)$') { $more = ' -NoWakePassword'; Say 'Answer: no password after sleep.' } else { Say 'Answer: the password after sleep stays.' }
+    }
 
     $moonlight = Join-Path $env:ProgramFiles 'Moonlight Game Streaming\Moonlight.exe'
     if (-not (Test-Path $moonlight) -and (Test-NewWindows $windows $is64)) {
@@ -134,6 +161,8 @@ try {
     Copy-Item -LiteralPath (Join-Path $here 'play.ps1') $home2 -Force
     Copy-Item -LiteralPath (Join-Path $here 'frame.ps1') $home2 -Force
     Copy-Settings (Join-Path $here 'settings.txt') (Join-Path $home2 'settings.txt')
+    $saved = Read-SettingsFile (Join-Path $home2 'settings.txt')
+    if (Test-Choice $saved['LID_FIX'] $windows) { $more += ' -LidFix' }
     $desktop = [Environment]::GetFolderPath('Desktop')
     New-Shortcut (Join-Path $desktop 'My Windows.lnk')
     New-Shortcut (Join-Path ([Environment]::GetFolderPath('Startup')) 'My Windows.lnk')
@@ -143,7 +172,7 @@ try {
     Say 'Preparing the USB drives. Choose Yes if Windows asks.'
     $usbResult = Join-Path $env:ProgramData 'MyWindows\usb-setup.txt'
     $before = [IO.File]::GetLastWriteTimeUtc($usbResult)
-    $code = Start-AsAdmin "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $here 'usb-setup.ps1'))
+    $code = Start-AsAdmin "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" ('-NoProfile -ExecutionPolicy Bypass -File "{0}"{1}' -f (Join-Path $here 'usb-setup.ps1'), $more)
     # Windows 7 gives no exit code of a program that was started as administrator, so the new result file counts.
     $answer = "result $code"
     if ((Test-Path $usbResult) -and [IO.File]::GetLastWriteTimeUtc($usbResult) -ne $before) { $answer = [IO.File]::ReadAllText($usbResult).Trim() }
@@ -154,6 +183,10 @@ try {
     if ((Test-Path $lidResult) -and [IO.File]::ReadAllText($lidResult).Trim() -eq 'READY') { Say 'This PC stays on when its lid is closed.' 'Green' }
     else { Say 'NOTE: closing the lid may still turn this PC off. Control Panel > Power Options > Choose what closing the lid does > Do nothing.' 'Yellow' }
 
+    # What was done about the lid, and why this PC slept or turned off before. It helps to find the cause of a problem.
+    $powerReport = Join-Path $env:ProgramData 'MyWindows\power-report.txt'
+    if (Test-Path $powerReport) { foreach ($line in [IO.File]::ReadAllLines($powerReport)) { try { Add-Content -LiteralPath $log -Value "    $line" -Encoding UTF8 } catch { }; if ($line -match '^(lid switch|lid programs|password after)') { Write-Host $line } } }
+
     # A stick must not open a window of this old Windows over the second Windows. (Control Panel > AutoPlay turns it on again.)
     try {
         $autoPlay = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers'
@@ -161,10 +194,13 @@ try {
         Set-ItemProperty -Path $autoPlay -Name 'DisableAutoplay' -Value 1 -Type DWord
     } catch { Say "NOTE: AutoPlay could not be turned off: $($_.Exception.Message)" 'Yellow' }
 
-    . (Join-Path $here 'play.ps1') -FunctionsOnly
     [void](Use-BestScreen -ReportOnly)
     if (Test-Path $ScreenFile) { foreach ($line in [IO.File]::ReadAllLines($ScreenFile)) { Say "Screen: $line" } }
-    $saved = Read-SettingsFile (Join-Path $here 'settings.txt')
+    # With a monitor the sound goes there from now on. play.ps1 does the same when the second Windows opens.
+    $SoundMemory = Join-Path $home2 'sound-set.txt'
+    [IO.File]::Delete($SoundMemory)
+    Use-MonitorSound
+    if (Test-Path $SoundFile) { foreach ($line in [IO.File]::ReadAllLines($SoundFile)) { Say "Sound: $line" } }
     $answers = $false
     foreach ($address in @($saved['VM_NAME'], $saved['VM_IP'])) {
         $ok = Test-Address $address

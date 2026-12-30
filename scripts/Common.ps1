@@ -303,7 +303,8 @@ function Save-SecondPCPackage($Settings, [string]$StreamName, [string]$Ip) {
         "HOST_NAME=$env:COMPUTERNAME", "HOST_IP=$myIp",
         "HOST_MAC=$((Get-NetAdapter -Name (Get-LanAdapter)).MacAddress)",   # lets the second PC turn this PC on
         "USB_PASSWORD=$(Get-UsbPassword $Settings)",                       # lets the second Windows show the USB drives of the second PC
-        'LIGHT_GAMES=auto'                                                 # a lighter picture during games: auto (only before Windows 10), on or off
+        'LIGHT_GAMES=auto',                                                # a lighter picture during games and internet programs: auto (only before Windows 10), on or off
+        'LID_FIX=auto'                                                     # turns off programs that make the monitor dark when the lid is closed: auto, on or off
     )
     $files = Join-Path $SecondPCFolder 'files'
     # These two are protected before a password is in them.

@@ -1,9 +1,19 @@
 # Checks the scripts without installing or changing anything on this PC. Run: powershell -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
+# It takes about a minute and opens no window. -Quick leaves out the second part, the simulations of Simulate-SecondPC.ps1.
+param([switch]$Quick)
 $root = Split-Path $PSScriptRoot
 $scripts = Join-Path $root 'scripts'
 $second = Join-Path $root 'For the second PC\files'
 $script:good = 0; $script:bad = 0
 function Check([string]$Name, [bool]$Ok) { if ($Ok) { $script:good++ } else { $script:bad++; Write-Host "FAILED: $Name" -ForegroundColor Red } }
+
+# The simulations need the longest, so they run next to the other checks, all at the same time on a hidden desktop.
+$cases = 'closed', 'opened', 'refused', 'alone', 'stay', 'lid', 'dark', 'ended', 'off', 'game', 'full', 'early', 'never'
+if (-not $Quick) {
+    $simulation = [PowerShell]::Create()
+    [void]$simulation.AddCommand((Join-Path $PSScriptRoot 'Run-Hidden.ps1')).AddParameter('Script', (Join-Path $PSScriptRoot 'Simulate-SecondPC.ps1')).AddParameter('Each', $cases).AddParameter('Seconds', 100)
+    $waiting = $simulation.BeginInvoke()
+}
 
 # ---------- Every script can be read, and nothing here can change a disk ----------
 $files = @(Get-ChildItem $scripts, $second -Filter *.ps1)
@@ -21,6 +31,25 @@ foreach ($file in Get-ChildItem $second -Filter *.ps1) {
     Check "$($file.Name) has no commands that Windows 7 does not know" (-not @($names | Where-Object { $_ -match '^(Get-CimInstance|Invoke-WebRequest|Invoke-RestMethod|Expand-Archive|Get-FileHash|ConvertTo-Json|ConvertFrom-Json|Get-Net.*|Register-ScheduledTask|Unblock-File|Get-Volume)$' }).Count)
     Check "$($file.Name) has no spellings that Windows 7 does not know" (-not @($tree.FindAll({ $a = $args[0]; ($a -is [Management.Automation.Language.TypeExpressionAst] -and "$a" -match 'pscustomobject|ordered') -or ($a -is [Management.Automation.Language.ConvertExpressionAst] -and "$($a.Type)" -match 'pscustomobject|ordered') -or ($a -is [Management.Automation.Language.BinaryExpressionAst] -and "$($a.Operator)" -match '^(I|C)?(Not)?In$') }, $true)).Count)
 }
+
+# The C# parts there must also fit the old compiler of Windows 7 (C# 3).
+foreach ($file in Get-ChildItem $second -Filter *.ps1) {
+    $text = Get-Content $file.FullName -Raw
+    Check "$($file.Name) uses no newer functions than Windows 7 knows" ($text -notmatch '::new\(|\.Where\(|\.ForEach\(|IsNullOrWhiteSpace|Get-Content [^\r\n]*-Raw|\$PSScriptRoot')
+    $number = 0
+    foreach ($part in [regex]::Matches($text, "(?s)@'\r?\n(using .*?)\r?\n'@")) {
+        $number++
+        $code = Join-Path $env:TEMP "2pcin1case-test-$PID-part.cs"
+        [IO.File]::WriteAllText($code, $part.Groups[1].Value)
+        $answer = & "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /langversion:3 /warnaserror /target:library /reference:System.Windows.Forms.dll "/out:$code.dll" $code 2>&1
+        Check "$($file.Name), C# part $number can be built$(if ($LASTEXITCODE) { ": $answer" })" ($LASTEXITCODE -eq 0)
+        [IO.File]::Delete($code); [IO.File]::Delete("$code.dll")
+    }
+}
+# docs\SCRIPTS.md says what every script and test does.
+$list = Get-Content -LiteralPath (Join-Path $root 'docs\SCRIPTS.md') -Raw
+$unnamed = @(Get-ChildItem -LiteralPath $root, $scripts, $second, (Join-Path $root 'For the second PC'), $PSScriptRoot -File | Where-Object { $_.Extension -match '^\.(ps1|cmd|cs)$' -and -not $list.Contains("``$($_.Name)``") } | ForEach-Object { $_.Name })
+Check "docs\SCRIPTS.md names every script$(if ($unnamed) { ", not: $($unnamed -join ', ')" })" (-not $unnamed.Count)
 
 # The folder may have [ and ] in its name. Without -LiteralPath these commands would search with them and find nothing.
 foreach ($file in $files) {
@@ -175,8 +204,8 @@ foreach ($file in $files) {
     Check 'Message: a wrong password is refused' (-not (Read-UsbMessage $message 'other'))
     $changed = [byte[]]$message.Clone(); $changed[$changed.Length - 1] = $changed[$changed.Length - 1] -bxor 1
     Check 'Message: a changed one is refused' (-not (Read-UsbMessage $changed 'secret'))
-    $answer = New-UsbAnswer 'secret' $ask "game|$GamePicture"
-    Check 'Answer: accepted' ((Read-Answer $answer 'secret' $ask) -eq "game|$GamePicture")
+    $answer = New-UsbAnswer 'secret' $ask "game|$LightPicture"
+    Check 'Answer: accepted' ((Read-Answer $answer 'secret' $ask) -eq "game|$LightPicture")
     Check 'Answer: an old one is refused' (-not (Read-Answer $answer 'secret' ('0' * 32)))
     & {
         $found = $true
@@ -186,6 +215,32 @@ foreach ($file in $files) {
         Check 'Drives: the same path when the name is not found for a moment' ($first -eq '\\OLD-PC' -and (Get-SecondPCPath 'OLD-PC' '10.0.0.7') -eq $first)
         Check 'Drives: the address when the name does not lead there' ((Get-SecondPCPath 'OLD-PC' '10.0.0.8') -eq '\\10.0.0.8')
     }
+    foreach ($kind in 'power', 'sound') {
+        $read = Read-UsbMessage (New-UsbMessage 'secret' @() @('one line') $kind $ask) 'secret'
+        Check "Message: the lines about $kind arrive" ($read.$kind.Count -eq 1 -and $read.$kind[0] -eq 'one line' -and -not $read.Screen.Count)
+    }
+    $DataFolder = Join-Path $env:TEMP "2pcin1case-test-$PID-history"
+    New-Item -ItemType Directory -Path $DataFolder | Out-Null
+    try {
+        Add-SecondPCHistory 'event' @('a', 'b') $null; Add-SecondPCHistory 'event' @('b', 'c') @('a', 'b'); Add-SecondPCHistory 'event' @('b', 'c') @('b', 'c')
+        $history = @(Get-Content -LiteralPath (Join-Path $DataFolder 'second-pc-history.txt') | ForEach-Object { $_.Substring($_.Length - 1) })
+        Check 'History: every line is written once' (($history -join '') -eq 'abc')
+    } finally { Remove-Item -LiteralPath $DataFolder -Recurse -Force }
+    $paths = @(
+        @('D:\Steam\steamapps\common\Counter-Strike\hl.exe', $true), @('D:\Steam\steamapps\common\wallpaper_engine\wallpaper64.exe', $false), @('D:\Steam\steam.exe', $false),
+        @('C:\Program Files\Epic Games\Fortnite\FortniteGame\Binaries\Win64\Fortnite.exe', $true), @('C:\Program Files\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe', $false),
+        @('C:\Riot Games\League of Legends\Game\League of Legends.exe', $true), @('C:\Riot Games\Riot Client\RiotClientServices.exe', $false),
+        @('C:\Program Files (x86)\GOG Galaxy\Games\X\x.exe', $true), @('C:\Program Files (x86)\GOG Galaxy\GalaxyClient.exe', $false),
+        @('C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\X\x.exe', $true), @('C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\upc.exe', $false),
+        @('D:\MyGame\game.exe', $true), @('C:\Program Files\Google\Chrome\Application\chrome.exe', $false), @('', $false))
+    $wrong = @($paths | Where-Object { (Test-GamePath $_[0] @('D:\MyGame\game.exe')) -ne $_[1] } | ForEach-Object { $_[0] })
+    Check "Lighter picture: games are recognized, shops are not$(if ($wrong) { ", wrong: $($wrong -join ', ')" })" (-not $wrong.Count)
+    $browser = [pscustomobject]@{ ProcessName = 'firefox'; Path = 'C:\Program Files\Mozilla Firefox\firefox.exe' }; $notepad = [pscustomobject]@{ ProcessName = 'notepad'; Path = "$env:SystemRoot\notepad.exe" }
+    Check 'Lighter picture: a browser counts, a part of Windows does not' ((Find-InternetProgram @($notepad, $browser)) -eq 'firefox' -and -not (Find-InternetProgram @($notepad)))
+    Add-InternetTools
+    Check 'Lighter picture: the connections of this PC can be read' ($null -ne [SecondNet]::Outside())
+    $time = Get-Date
+    Check 'Lighter picture: the sharp one comes back after some quiet minutes' ((Get-PictureMode $time.AddMinutes(-1) $time) -eq "game|$LightPicture" -and (Get-PictureMode $time.AddMinutes(-$QuietMinutes) $time) -eq 'desktop')
     Check 'Answer: only fixed words' (-not (Read-Answer (New-UsbAnswer 'secret' $ask 'game|1600x900x60|20000; calc') 'secret' $ask))
 }
 
@@ -200,7 +255,47 @@ foreach ($file in $files) {
         [IO.File]::WriteAllLines($saved, [string[]]@('VM_IP=10.0.0.4', 'LIGHT_GAMES = off'))
         Copy-Settings $stick $saved
         Check 'INSTALL: the choice for games on this PC stays' (([IO.File]::ReadAllLines($saved) -join ' ') -eq 'VM_IP=10.0.0.5 LIGHT_GAMES = off')
+        [IO.File]::WriteAllLines($stick, [string[]]@('VM_IP=10.0.0.5', 'LIGHT_GAMES=auto', 'LID_FIX=auto'))
+        [IO.File]::WriteAllLines($saved, [string[]]@('LID_FIX=on'))
+        Copy-Settings $stick $saved
+        Check 'INSTALL: the choice for the lid on this PC stays' (([IO.File]::ReadAllLines($saved) -join ' ') -eq 'VM_IP=10.0.0.5 LIGHT_GAMES=auto LID_FIX=on')
     } finally { [IO.File]::Delete($stick); [IO.File]::Delete($saved) }
+}
+
+# ---------- The two programs that make the monitor dark ----------
+& {
+    # The real function with a pretend service, and with keys in the registry that exist only for this check.
+    $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $second 'usb-setup.ps1'), [ref]$null, [ref]$null)
+    . ([scriptblock]::Create($tree.Find({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Set-LidPrograms' }, $true).Extent.Text))
+    $key = "HKCU:\Software\2PCin1Case-test-$PID"
+    $turnedOff = "$key\TurnedOff"; $runKeys = "$key\RunA", "$key\RunB", "$key\Missing"
+    $state = @{ Mode = 'Auto'; Status = 'Running'; Lid = $true }
+    function Get-WmiObject([Parameter(Position = 0)]$Class, $Filter) {
+        if ($Class -eq 'Win32_PnPEntity') { if ($state.Lid) { [pscustomobject]@{ PNPDeviceID = 'ACPI\PNP0C0D' } }; return }
+        [pscustomobject]@{ Name = 'AMD External Events Utility'; DisplayName = 'AMD External Events Utility'; StartMode = $state.Mode }; [pscustomobject]@{ Name = 'x'; DisplayName = 'Windows Event Log'; StartMode = 'Auto' }
+    }
+    function Set-Service($Name, $StartupType) { if ($state.Broken) { throw 'no such service' }; $state.Mode = @{ Automatic = 'Auto'; Manual = 'Manual'; Disabled = 'Disabled' }[$StartupType] }
+    function Stop-Service($Name, [switch]$Force) { $state.Status = 'Stopped' }
+    function Start-Service($Name) { $state.Status = 'Running' }
+    function Get-Service($Name) { [pscustomobject]@{ Status = $state.Status } }
+    function Get-Process { }
+    function Start-Sleep { }
+    $command = '"C:\Program Files\Dell\QuickSet\quickset.exe" /x'
+    try {
+        New-Item -Path "$key\RunA", "$key\RunB" -Force | Out-Null
+        Set-ItemProperty "$key\RunA" 'QuickSet' $command; Set-ItemProperty "$key\RunA" 'Other' 'other.exe'
+        [void](Set-LidPrograms $false); [void](Set-LidPrograms $false)   # INSTALL can run again
+        Check 'Lid: only the two programs are turned off' ($state.Mode -eq 'Disabled' -and $state.Status -eq 'Stopped' -and ((Get-Item "$key\RunA").GetValueNames() -join ',') -eq 'Other')
+        $state.Broken = $true
+        $answer = Set-LidPrograms $true
+        Check 'Lid: when one cannot be turned on again, the other still is' ($answer -match 'problem' -and (Get-Item "$key\RunA").GetValue('QuickSet') -ceq $command -and (Test-Path $turnedOff))
+        $state.Broken = $false
+        [void](Set-LidPrograms $true)
+        Check 'Lid: everything is as before again' ($state.Mode -eq 'Auto' -and $state.Status -eq 'Running' -and -not (Test-Path $turnedOff))
+        $state.Lid = $false
+        [void](Set-LidPrograms $false)
+        Check 'Lid: a PC without a lid stays as it is' ($state.Mode -eq 'Auto' -and (Get-Item "$key\RunA").GetValue('QuickSet') -ceq $command)
+    } finally { if (Test-Path $key) { Remove-Item $key -Recurse } }
 }
 
 # ---------- The picture on the second PC ----------
@@ -209,9 +304,31 @@ foreach ($file in $files) {
     Check 'Picture: sharp on a 1920x1080 screen' ((Get-StreamArguments '10.0.0.5' @(1920, 1080, 60)) -match '--1080 --fps 60 --bitrate 40000')
     Check 'Picture: sharp on a 2560x1440 screen' ((Get-StreamArguments '10.0.0.5' @(2560, 1440, 60)) -match '--1440')
     Check 'Picture: lighter during a game' ((Get-StreamArguments '10.0.0.5' @(1920, 1080, 60) 'game|1600x900x60|20000') -match '--resolution 1600x900 --fps 60 --bitrate 20000')
-    Check 'Picture: lighter only on old Windows' ((Test-LightGames 'auto' '6.1.7601') -and -not (Test-LightGames 'auto' '10.0.26200') -and (Test-LightGames 'on' '10.0.26200') -and -not (Test-LightGames 'off' '6.1.7601'))
+    Check 'Picture: lighter only on old Windows' ((Test-Choice 'auto' '6.1.7601') -and -not (Test-Choice 'auto' '10.0.26200') -and (Test-Choice 'on' '10.0.26200') -and -not (Test-Choice 'off' '6.1.7601'))
     $best = Select-ScreenMode @(@(1920, 1080, 50), @(1920, 1080, 60), @(2560, 1440, 60)) @(1920, 1080)
     Check 'Screen: the best size of the monitor' (($best -join 'x') -eq '1920x1080x60')
+    # The logs of Moonlight. An old one with a later date (the clock of an old laptop may jump) must not count.
+    $folder = Join-Path $env:TEMP "2pcin1case-test-$PID-logs"
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    try {
+        [IO.File]::WriteAllText("$folder\Moonlight-1.log", 'Received first video packet'); (Get-Item -LiteralPath "$folder\Moonlight-1.log").LastWriteTime = (Get-Date).AddYears(1)
+        $before = Get-MoonlightLogs $folder
+        $seen = @(Get-StreamState $before $folder $false)
+        [IO.File]::WriteAllText("$folder\Moonlight-2.log", 'Starting RTSP handshake...'); $seen += Get-StreamState $before $folder $false
+        [IO.File]::AppendAllText("$folder\Moonlight-2.log", "`nReceived first video packet`n" + ('x' * 99 + "`n") * 2000); $seen += Get-StreamState $before $folder $false
+        [IO.File]::AppendAllText("$folder\Moonlight-2.log", 'Connection terminated: -1'); $seen += Get-StreamState $before $folder $true
+        Check "Picture: what Moonlight writes is understood ($($seen -join ', '))" (($seen -join ' ') -eq 'unknown opening picture ended')
+    } finally { Remove-Item -LiteralPath $folder -Recurse -Force }
+    $numbers = Get-PictureNumbers "Global video stats`nVideo stream: 1920x1080 60.00 FPS`nIncoming frame rate from network: 59.90 FPS`nDecoding frame rate: 31.20 FPS`nRendering frame rate: 30.10 FPS"
+    Check 'Picture: the numbers of Moonlight in one line' ($numbers -match '1920x1080 came 59.90 opened 31.20 shown 30.10')
+    function New-Device([string]$Id, [string]$Name, [int]$Form, [int]$State, [bool]$Default) { New-Object PSObject -Property @{ Id = $Id; Name = $Name; Form = $Form; State = $State; Default = $Default } }
+    $speaker = New-Device 's' 'Speakers' 1 1 $true; $quiet = New-Device 's' 'Speakers' 1 1 $false
+    $choices = @(
+        @('none', @($speaker), @()), @('use', @($speaker, (New-Device 'm' 'Monitor (HDMI Audio)' 9 1 $false)), @()), @('use', @($speaker, (New-Device 'm' 'Digital Audio (HDMI)' 8 1 $false)), @()),
+        @('show', @($speaker, (New-Device 'm' 'HDMI' 9 2 $false)), @()), @('none', @($speaker, (New-Device 'm' 'HDMI' 9 8 $false)), @()),
+        @('already', @($quiet, (New-Device 'm' 'HDMI' 9 1 $true)), @('m')), @('left', @($speaker, (New-Device 'm' 'HDMI' 9 1 $false)), @('m')), @('none', @(), @()))
+    $wrong = @($choices | Where-Object { (Select-MonitorSound $_[1] $_[2]).What -ne $_[0] } | ForEach-Object { $_[0] })
+    Check "Sound: it goes to the monitor once, and a choice by hand stays$(if ($wrong) { ", wrong: $($wrong -join ', ')" })" (-not $wrong.Count)
     . (Join-Path $second 'install.ps1') -FunctionsOnly
     $advice = foreach ($result in $null, 3010, 1603) {
         & {
@@ -229,6 +346,17 @@ $output = Join-Path $env:TEMP "2pcin1case-test-$PID.exe"
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 /reference:System.ServiceProcess.dll "/out:$output" (Join-Path $scripts 'Service.cs') | Out-Null
 Check 'The service can be built' ($LASTEXITCODE -eq 0)
 [IO.File]::Delete($output)
+
+# ---------- A pretend second PC ----------
+if (-not $Quick) {
+    $results = @($simulation.EndInvoke($waiting))
+    foreach ($problem in $simulation.Streams.Error) { Check "Simulation: $problem" $false }
+    $simulation.Dispose()
+    foreach ($case in $cases) {
+        $result = $results | Where-Object { $_.Word -eq $case }
+        Check "Simulation ${case}: $(if ($result.Ended) { $result.Text } else { "it did not end. $($result.Text)" })" ($result.Ended -and $result.Text -match '\Aok  [^\r\n]*\z')
+    }
+}
 
 Write-Host "$script:good checks passed, $script:bad failed."
 exit [int]($script:bad -gt 0)

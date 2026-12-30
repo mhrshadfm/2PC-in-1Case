@@ -1,7 +1,8 @@
 # Runs on the second PC in the background, as Windows itself (the task "My Windows USB").
 # It shares every USB stick and USB hard disk on the home network, only for the account "mywindows-usb", and tells
 # the second Windows every few seconds which drives are there. That one shows them in "This PC".
-# The second Windows answers whether a game is open. play.ps1 then uses a lighter picture, because this old PC is too slow for the big one.
+# The second Windows answers which picture to show. During games and internet programs play.ps1 may use a lighter one, because an old
+# PC is too slow for the big one. The message also tells about the screens, the lid, sleep and sound, so problems can be read there.
 # Written for the old PowerShell 2.0 of Windows 7 and newer.
 param([switch]$FunctionsOnly)
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -9,6 +10,8 @@ $UsbUser = 'mywindows-usb'
 $UsbPort = 47995
 $ScreenFile = Join-Path $env:ProgramData 'MyWindows\screen.txt'   # written by play.ps1
 $EventFile = Join-Path $env:ProgramData 'MyWindows\events.txt'    # the last changes of the screens, also written by play.ps1
+$PowerFile = Join-Path $env:ProgramData 'MyWindows\power.txt'     # why this PC slept or turned off, written here and by INSTALL
+$SoundFile = Join-Path $env:ProgramData 'MyWindows\sound.txt'     # the sound devices, written by play.ps1
 $ModeFile = Join-Path $env:ProgramData 'MyWindows\mode.txt'       # the last answer of the second Windows, read by play.ps1
 
 function Read-UsbSettings([string]$Path) {
@@ -123,6 +126,24 @@ function Find-Ip([string]$Name) {
     try { foreach ($ip in [Net.Dns]::GetHostAddresses($Name)) { if ("$($ip.AddressFamily)" -eq 'InterNetwork') { return "$ip" } } } catch { }
 }
 
+# Why this PC slept, woke up, turned off or lost its power, from the diary of Windows itself. The newest is first, by its number,
+# because the clock of an old laptop jumps back.
+function Get-PowerHistory([int]$Count = 40) {
+    $names = 'Microsoft-Windows-Kernel-Power', 'Microsoft-Windows-Power-Troubleshooter', 'Microsoft-Windows-Kernel-General', 'EventLog', 'USER32', 'User32', 'Microsoft-Windows-WHEA-Logger', 'volmgr', 'BugCheck', 'Microsoft-Windows-WER-SystemErrorReporting', 'Display', 'ACPI'
+    $query = '*[System[(EventID=1 or EventID=12 or EventID=41 or EventID=42 or EventID=86 or EventID=1001 or EventID=1074 or EventID=4101 or EventID=6008)]]'
+    $events = @(Get-WinEvent -LogName System -FilterXPath $query -MaxEvents ($Count * 6) -ErrorAction SilentlyContinue | Where-Object { $_ -and $names -contains $_.ProviderName -and ($_.Id -ne 1 -or $_.ProviderName -match 'Troubleshooter') } | Select-Object -First $Count)
+    foreach ($one in $events) {
+        $text = "$($one.Message)" -replace '\s+', ' '
+        if ($text.Length -gt 230) { $text = $text.Substring(0, 230) }
+        "$($one.TimeCreated.ToString('MM-dd HH:mm:ss')) $($one.ProviderName -replace '^Microsoft-Windows-', '') $($one.Id) $text"
+    }
+}
+
+# Is it plugged in, and how good is the battery?
+function Get-PowerSource {
+    try { Add-Type -AssemblyName System.Windows.Forms; $now = [System.Windows.Forms.SystemInformation]::PowerStatus; "power: plug $($now.PowerLineStatus), battery $($now.BatteryChargeStatus), $([int]($now.BatteryLifePercent * 100)) %" } catch { }
+}
+
 if ($FunctionsOnly) { return }
 
 $settings = Read-UsbSettings (Join-Path $here 'usb.txt')
@@ -131,8 +152,20 @@ $drives = @()
 $round = 0
 $byName = $null
 $lastMode = $null
+$pauses = @()
+$lookAt = 2
+$tick = [Environment]::TickCount
 while ($true) {
     try {
+        # At the start and after every sleep: write down why. A long pause of this loop means that this PC slept.
+        $gap = [int](([Environment]::TickCount - $tick) / 1000)
+        $tick = [Environment]::TickCount
+        if ($gap -gt 45) { $pauses += "$(Get-Date -Format 'MM-dd HH:mm:ss') after $gap s"; $lookAt = $round + 3 }
+        if ($round -eq $lookAt) {
+            $note = 'no sleep since this PC started'
+            if ($pauses.Count) { $note = "slept $($pauses.Count) times since this PC started, last awake again $($pauses[-1])" }
+            [IO.File]::WriteAllLines($PowerFile, [string[]]@(@(Get-PowerSource) + $note + @(Get-PowerHistory 14)))
+        }
         $now = Get-DriveSign
         # Also look again every minute, for a share that was removed by hand or a drive that was formatted.
         if ($now -ne $sign -or $round % 15 -eq 0) {
@@ -148,6 +181,12 @@ while ($true) {
             $all = @([IO.File]::ReadAllLines($EventFile))
             $screen = @(); $length = 0
             for ($i = $all.Count - 1; $i -ge 0; $i--) { $length += $all[$i].Length + 7; if ($length -gt 900) { break }; $screen = @($all[$i]) + $screen }
+        }
+        # In between, the newest lines about power and sound.
+        foreach ($more in @(@(4, 'power', $PowerFile), @(6, 'sound', $SoundFile))) {
+            if ($round % 8 -ne $more[0] -or -not (Test-Path $more[2])) { continue }
+            $word = $more[1]; $screen = @(); $length = 0
+            foreach ($line in [IO.File]::ReadAllLines($more[2])) { $length += $line.Length + 7; if ($length -gt 900) { break }; $screen += $line }
         }
         $ask = [Guid]::NewGuid().ToString('N')
         $mode = Send-UsbMessage (New-UsbMessage $settings['USB_PASSWORD'] $drives $screen $word $ask) @($settings['VM_IP'], $byName) $settings['USB_PASSWORD'] $ask

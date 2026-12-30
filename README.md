@@ -25,7 +25,7 @@ Created & Owned by **[@mhrshadfm](https://www.instagram.com/mhrshadfm/)**
 You have one strong PC, and somebody at home has only an old laptop. 2PCin1Case installs a second, separate Windows 11 on your PC and shows it on the old laptop, full screen, with its own mouse, keyboard and sound. Both of you work or play at the same time. You don't need a second graphics card, processor or memory.
 
 > [!WARNING]
-> **This is a beta (v0.9.0).** It grew out of one real home: an i5-13400F with 32 GB and an RTX 3080, and a 2010 laptop with Windows 7. These scripts are the cleaned-up version of that installation. They pass their tests, but nobody has done a complete installation with exactly this version yet. Back up important files first, and please [report](https://github.com/mhrshadfm/2PC-in-1Case/issues) how it goes.
+> **This is a beta (v0.10.0).** It grew out of one real home: an i5-13400F with 32 GB and an RTX 3080, and a 2010 laptop with Windows 7. These scripts are the cleaned-up version of that installation. They pass their tests, but nobody has done a complete installation with exactly this version yet. Back up important files first, and please [report](https://github.com/mhrshadfm/2PC-in-1Case/issues) how it goes.
 
 ## Key Features
 
@@ -34,8 +34,10 @@ You have one strong PC, and somebody at home has only an old laptop. 2PCin1Case 
 - **It is there when it is needed.** When the second PC is turned on, the second Windows starts by itself. After 30 minutes without the second PC it shuts down, and everything belongs to you again.
 - **Memory moves by itself.** If the second Windows runs out of RAM, you get a question. While you are away it takes what is free, and gives it back when you need it.
 - **USB sticks and hard disks** of the second PC appear in "This PC" of the second Windows.
-- **Lid closed, external monitor on.** A laptop can stay closed under the desk.
-- **Lighter picture during games** for old graphics chips, and the sharp one again afterwards.
+- **Lid closed, external monitor on.** A laptop can stay closed under the desk. If its monitor gets dark, `LID-TEST.cmd` finds out what helps.
+- **Lighter picture during games and internet programs** for old graphics chips, and the sharp one again afterwards.
+- **Sound where the picture is.** With a monitor that has sound, the sound goes there by itself.
+- **It repairs itself.** If the picture stays dark, the connection breaks or the screens change, the second Windows is opened again.
 - **Your disks stay as they are.** Setup never partitions, formats or erases a disk. The second Windows is one big file on a drive that you choose.
 - **Two separate Windows.** The second user has no access to your desktop, your files or your monitor.
 
@@ -55,7 +57,7 @@ You also need a **Windows 11 Pro license for the second Windows**, and a USB sti
 
 ### 1. Get it
 
-- **Option A (easiest):** download `2PCin1Case-v0.9.0.zip` from [Releases](https://github.com/mhrshadfm/2PC-in-1Case/releases) and unzip it into a folder that can stay there, for example `C:\2PCin1Case`. All programs are inside.
+- **Option A (easiest):** download `2PCin1Case-v0.10.0.zip` from [Releases](https://github.com/mhrshadfm/2PC-in-1Case/releases) and unzip it into a folder that can stay there, for example `C:\2PCin1Case`. All programs are inside.
 - **Option B:** `git clone https://github.com/mhrshadfm/2PC-in-1Case.git`. Setup then takes the programs from the release of this project and checks each one.
 
 ### 2. On the main PC
@@ -75,6 +77,13 @@ Run **`2 - Always ready ON.cmd`**. From then on the second Windows is only on wh
 
 If something stops, read the red line, fix it, and run the same file again. Finished steps are skipped.
 
+### Update from an older version
+
+1. Shut the second Windows down with `Second Windows OFF.cmd`, then unzip the new version **over the old folder**. Your settings in `data\` stay.
+2. Run `1 - SET UP this PC.cmd` again. It skips the installation of Windows and restarts the second Windows once.
+3. Copy `For the second PC` to the USB stick again and run `INSTALL.cmd` on the second PC.
+4. If you use "Always ready", run `2 - Always ready ON.cmd` again.
+
 ## Usage
 
 | You want to | Do this |
@@ -84,7 +93,9 @@ If something stops, read the red line, fix it, and run the same file again. Fini
 | Turn the second Windows on or off yourself | `Second Windows ON.cmd`, `Second Windows OFF.cmd` |
 | Connect a new or freshly installed second PC | `Connect the second PC again.cmd`, then `INSTALL.cmd` there |
 | See the passwords of the second Windows | `data\Passwords.txt` |
-| Change the lighter picture during games | `LIGHT_GAMES` in `%LOCALAPPDATA%\MyWindows\settings.txt` on the second PC: `auto`, `on` or `off` |
+| Change the lighter picture | `LIGHT_GAMES` in `%LOCALAPPDATA%\MyWindows\settings.txt` on the second PC: `auto` (only before Windows 10), `on` or `off` |
+| Find out why the monitor of a laptop gets dark with the lid closed | `LID-TEST.cmd` on the second PC. It takes about 3 minutes and changes nothing for good |
+| Find the cause of a problem | [What is written where](docs/SCRIPTS.md#finding-the-cause-of-a-problem) |
 | Turn the main PC on from the second PC | Turn on "Wake on LAN" in the BIOS of the main PC. Not tested from fully off yet |
 | Remove it | `Remove 2PCin1Case.cmd` on the main PC, `REMOVE.cmd` on the second PC |
 
@@ -118,7 +129,13 @@ The second Windows is a virtual PC made with App Sandbox, which shares the graph
 - **Both share one PC.** Two heavy games at once share the power of one card and one processor.
 - **When the second Windows starts or stops,** the internet of the main PC may pause for some seconds.
 - **Do you already use App Sandbox yourself?** Then don't use 2PCin1Case on that PC yet. Both would control the same program.
-- **What setup changes on the second PC:** closing the lid does nothing, it does not sleep while plugged in, and AutoPlay is off. `REMOVE.cmd` leaves these as they are; you find them in the Control Panel. To show its USB drives in the second Windows, it also gets a hidden account (`mywindows-usb`, only for these drives), file sharing with a firewall rule for the home network, and a background task. `REMOVE.cmd` takes the account, the rule and the task away.
+- **What setup changes on the second PC:**
+  - Closing the lid does nothing, it does not sleep while plugged in, and AutoPlay is off. `REMOVE.cmd` leaves these as they are; you find them in the Control Panel.
+  - The password after sleep is turned off only if you answer the question of INSTALL with Y. `REMOVE.cmd` leaves that as it is too.
+  - With a monitor that has sound, it becomes the standard sound device. If you choose another one later, your choice stays until the next INSTALL.
+  - Only on a laptop before Windows 10: Dell QuickSet and the AMD/ATI service "External Events Utility" are turned off, because they can make the monitor dark when the lid is closed, and also the lid switch if Windows allows it. `LID_FIX=off` [prevents it](docs/SCRIPTS.md#settings-of-the-second-pc), `REMOVE.cmd` turns them on again.
+  - To show its USB drives in the second Windows, it gets a hidden account (`mywindows-usb`, only for these drives), file sharing with a firewall rule for the home network, and a background task. `REMOVE.cmd` takes the account, the rule and the task away.
+- **What the second PC tells the second Windows:** its screens, lid, sleep times and sound devices, so a problem can be found. This stays in your home network, in a text file inside the second Windows.
 - **What "Always ready" changes on the main PC:** a Windows service, one firewall rule for the home network, "fast startup" off, and the network card may wake the PC.
 
 ### Security
@@ -139,13 +156,20 @@ The second Windows is a virtual PC made with App Sandbox, which shares the graph
 ├── Connect the second PC again.cmd
 ├── Remove 2PCin1Case.cmd
 ├── For the second PC/                copy this folder to the USB stick
+│   ├── INSTALL.cmd                   install or update the second PC
+│   ├── LID-TEST.cmd                  the monitor gets dark with the lid closed?
+│   ├── REMOVE.cmd
+│   └── files/                        everything that runs on the second PC
 ├── scripts/                          everything that runs on the main PC
 ├── programs/                         bundled programs (only in the release ZIP)
 ├── licenses/                         licenses of the bundled programs
+├── docs/SCRIPTS.md                   what every script and test does
 ├── docs/images/
-├── tests/Run-Tests.ps1
+├── tests/                            automatic tests and a pretend second PC
 └── data/                             made by setup: settings, passwords, logs
 ```
+
+[docs/SCRIPTS.md](docs/SCRIPTS.md) explains every file, every setting and every test.
 
 ## Testing
 
@@ -153,7 +177,7 @@ The second Windows is a virtual PC made with App Sandbox, which shares the graph
 powershell -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
 ```
 
-It installs and changes nothing. It checks the decisions of the scripts (sizes, memory, signals, signed messages), that no script contains a command that can change a disk, that the second PC's scripts fit Windows 7, and that the bundled programs are unchanged.
+It installs nothing, opens no window and takes about a minute. It checks the decisions of the scripts (sizes, memory, signals, signed messages, sound, picture), that no script contains a command that can change a disk, that the second PC's scripts fit Windows 7, and that the bundled programs are unchanged. It also plays 13 situations with a pretend second PC, for example "the lid is closed", "no picture comes" and "a game is opened". [More about the tests](docs/SCRIPTS.md#tests-tests)
 
 ## Contributing
 
